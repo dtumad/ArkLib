@@ -36,7 +36,7 @@ ArkLib, missing, or present in a materially different form.
   Those are marked `present-but-different` rather than `missing`.
 - Open items are listed as `missing` or `partial`. For the narrative account of what remains, see
   [`../papers/ABF26.md`](../papers/ABF26.md) § *Open Formalization Gaps*.
-- Every declaration named in this audit is axiom-clean: `lake exe axiomsweep --check` rejects any
+- Every declaration named in this audit is axiom-clean: `lake exe polyfun-axiomsweep --root ArkLib --check` rejects any
   declaration that depends on `sorryAx`.
 
 ## Section 1 — Grand Challenges
