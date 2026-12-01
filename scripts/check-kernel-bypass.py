@@ -4,7 +4,7 @@
 This runs PolyFun's `check-kernel-bypass.py` on every `.lean` file that ArkLib tracks, from the
 PolyFun revision that `lake-manifest.json` pins. A declaration added with `debug.skipKernelTC`
 set, or through the kernel's unchecked entry points, depends on no axiom, so
-`lake exe axiomsweep --check` reports it as clean. Run with `--help` for the options.
+the kernel-level axiom sweep reports it as clean. Run with `--help` for the options.
 """
 
 import json

@@ -160,7 +160,7 @@ Agents must keep the user's task scope and publication instructions.
 You can open a PR for review with unfinished proofs if its remaining admissions and validation
 status are clear. Before it merges into `main`, it must remove every `sorry`/`admit`: no
 declaration on `main` depends on `sorryAx`. A result whose proof is still open is tracked as an
-issue and merges once it is proved. `lake exe axiomsweep --check` enforces this; see
+issue and merges once it is proved. `lake exe polyfun-axiomsweep --root ArkLib --check` enforces this; see
 [`scripts/README.md`](scripts/README.md).
 
 Declarations may depend only on a subset of Lean's three standard axioms:

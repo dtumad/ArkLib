@@ -16,8 +16,8 @@ Start with [`README.md`](README.md) for the project overview.
 5. Only build site or blueprint output when touching `blueprint/` or `home_page/`:
    `./scripts/validate.sh --site`.
 6. When you change proofs, or anything that must stay axiom-clean, run
-   `./scripts/validate.sh --axioms`. It first certifies the sweep tool against its fixture matrix
-   (`./scripts/test-axiomsweep.sh`). Then it runs the zero-debt gate.
+   `./scripts/validate.sh --axioms`. It checks the pinned tool on a clean ArkLib module and a tainted fixture,
+   then runs the gate over ArkLib.
 
    You can open a PR with unfinished proofs, but nothing that depends on `sorryAx` may merge into
    `main`. A result whose proof is still open is tracked as an issue and merges once it is

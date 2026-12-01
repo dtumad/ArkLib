@@ -167,10 +167,8 @@ If the task is specifically Lean warning cleanup, follow
 ./scripts/validate.sh --axioms
 ```
 
-This first runs `./scripts/test-axiomsweep.sh`, the executable fixture matrix under
-`scripts/AxiomSweepTestFixtures/` that certifies the sweep tool itself (gate directions and the
-exit-code contract). Then it runs `lake exe axiomsweep --check`, a kernel-level sweep of every
-`ArkLib.*` declaration's axiom dependencies (the `#print axioms` information, library-wide). The
+The integration test runs the shared tool on an ArkLib module and a tainted fixture.
+The production check runs `lake exe polyfun-axiomsweep --root ArkLib --check`. The
 check fails if any declaration depends on `sorryAx` or on an axiom beyond `propext`,
 `Classical.choice` and `Quot.sound`. That includes native-compiler trust (`Lean.ofReduceBool`,
 `Lean.trustCompiler`, and the per-declaration `…._native.<tactic>.ax_<n>_<n>` axioms that
@@ -184,7 +182,7 @@ Lean file. It reads source text, so it cannot see code that builds the option na
 A PR may be opened with unfinished proofs, but it must be `sorry`-free before it merges into
 `main`. A result whose proof is still open is tracked as an issue and merges once it is proved.
 
-CI enforces both the fixture matrix and the library regression check (see `ci.yml`).
+CI runs the integration check and the full ArkLib sweep.
 It also runs `scripts/source-trust-audit.py` over every tracked Lean file under `ArkLib/` and `ArkLibTest/`.
 That deterministic, comment/string-aware inventory reports source-only constructs that an
 environment sweep cannot see reliably: admissions in examples or defaults/autoparams and
@@ -378,7 +376,7 @@ lake env lean --run ArkLibTest/Security/PrivateCoins.lean
 uv run --no-project --python 3.12 python ./scripts/check-docs-integrity.py
 uv run --no-project --python 3.12 python ./scripts/kb/lint.py
 ./scripts/test-axiomsweep.sh
-lake exe axiomsweep --check
+lake exe polyfun-axiomsweep --root ArkLib --check
 ```
 
 If you specifically need to regenerate `ArkLib.lean`, use:
@@ -400,7 +398,7 @@ uv tool install --python 3.12 leanblueprint
   schedule. It builds incrementally from the latest `main` build (see
   [Build Cache](#build-cache)), times the library build, the native build, and the
   `./scripts/validate.sh` path, runs the
-  source trust inventory plus axiom-sweep fixture matrix and library regression baseline
+  source trust inventory plus axiom-sweep integration check and library-wide zero-debt check
   (all axiom verdicts enforcing). A separate read-only job renders the blueprint without Lean
   caches. The required build explicitly checks rendering success and validates the generated
   declarations against its existing `ArkLibBlueprint` build, then reuses the Lean build for

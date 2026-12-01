@@ -14,11 +14,7 @@ This directory contains various utility scripts for the ArkLib project.
 - **`update-lib.sh`** - Update ArkLib.lean with all imports from source files
 - **`check-imports.sh`** - Check whether `ArkLib.lean` is up to date with all tracked source modules
 - **`check-warning-log.py`** - Fail on scoped warning classes found in a captured build log
-- **`AxiomSweep.lean`** (`lake exe axiomsweep`) - Kernel-level axiom/`sorry` accounting and
-  the zero-debt gate; see "Axiom Sweep" below
-- **`test-axiomsweep.sh`** - Executable fixture matrix certifying the axiomsweep tool itself
-  (gate directions, exit-code contract), against the synthetic-taint
-  fixtures in `AxiomSweepTestFixtures/`
+- **`test-axiomsweep.sh`** checks PolyFun’s axiom checker in the ArkLib workspace.
 - **`UniverseRule.lean`** (`lake exe universe-rule`) - The universe rule of record D2 on
   `ArkLib.Interactive` and `ArkLib.Relation`: every universe parameter of a declaration occurs in
   the type of one of its arguments. It checks against the allowlist `universe_rule_allowlist.txt`;
@@ -190,23 +186,17 @@ same information as `#print axioms`, computed for the whole library at once from
 `.olean` data (so private and macro-generated declarations are included and no source
 heuristics are involved). Requires a completed `lake build`.
 
-Building the executable links VCVio's FFI static libraries, whose C sources live in git
-submodules that Lake does not fetch; `./scripts/validate.sh --axioms` and CI initialize
-them automatically, but on a direct first `lake exe axiomsweep` you may need:
-
-```bash
-git -C .lake/packages/VCVio submodule update --init --recursive
-```
+The pinned PolyFun dependency supplies the executable.
 
 ```bash
 # Summary: total declarations, sorryAx-tainted, non-standard-axiom-tainted
-lake exe axiomsweep
+lake exe polyfun-axiomsweep --root ArkLib
 
 # Full per-declaration report (name, module, kind, line, axioms)
-lake exe axiomsweep --out /tmp/axiom-report.json
+lake exe polyfun-axiomsweep --root ArkLib --out /tmp/axiom-report.json
 
 # Zero-debt gate
-lake exe axiomsweep --check
+lake exe polyfun-axiomsweep --root ArkLib --check
 ```
 
 `--check` fails if any swept declaration depends on `sorryAx` or on an axiom beyond `propext`,
@@ -217,17 +207,8 @@ unfinished proofs, but it must be `sorry`-free before it merges into `main`. A r
 proof is still open is tracked as an issue and merges once it is proved. CI and
 `./scripts/validate.sh --axioms` both run the check enforcing.
 
-The tool itself is certified by `./scripts/test-axiomsweep.sh`, which builds the isolated
-`AxiomSweepTestFixtures` library (deliberate synthetic taint of every shape the sweep
-reasons about: direct and transitive `sorry`, axiom-in-type, mutual-inductive inheritance,
-generated native-trust names and near-miss collisions, and an unimported file) and checks
-report determinism, every gate direction, and the exit-code contract (`1` = taint verdict,
-`2` = infrastructure failure). CI runs it as an enforcing step:
-
-```bash
-lake build AxiomSweepTestFixtures
-./scripts/test-axiomsweep.sh
-```
+The integration check runs the pinned tool on an ArkLib module and a tainted PolyFun fixture.
+The full regression suite lives with the executable in PolyFun.
 
 ### Universe Rule
 

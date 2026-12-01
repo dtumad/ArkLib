@@ -20,7 +20,7 @@ linter.style.header = false
 [[require]]
 name = "VCVio"
 git = "https://github.com/Verified-zkEVM/VCVio"
-rev = "8f23ff6ffe609813cee1ce913d72d3f3d816e9d2"
+rev = "c65917609f2dcab391c72cc953b6bc0e6f401e35"
 
 [[require]]
 name = "CompPoly"
@@ -56,14 +56,6 @@ roots = []
 globs = ["ArkLibTest.+"]
 plugins = ["ArkLibLintPlugin:shared"]
 allowNonModules = true
-
-# Kernel-level axiom / sorry accounting; see scripts/AxiomSweep.lean.
-# Runtime-imports the built ArkLib oleans, so run it after `lake build`.
-[[lean_exe]]
-name = "axiomsweep"
-srcDir = "scripts"
-root = "AxiomSweep"
-supportInterpreter = true
 
 # Native-measure conversion ledger: declarations still using VCVio's retiring scalar
 # probability surface or Mathlib's `PMF`; see scripts/RetiredProbabilitySweep.lean.
@@ -133,15 +125,6 @@ srcDir = "scripts"
 root = "LintStyle"
 supportInterpreter = true
 weakLinkArgs = ["-lLake"]
-
-# Isolated executable fixtures for the axiom-sweep mutation matrix
-# (scripts/test-axiomsweep.sh). Not a default target: it deliberately contains
-# synthetic kernel taint of every shape the sweep reasons about.
-[[lean_lib]]
-name = "AxiomSweepTestFixtures"
-srcDir = "scripts"
-roots = []
-globs = ["AxiomSweepTestFixtures.+"]
 
 # Semantic regression fixtures for native probability retirement.
 [[lean_lib]]

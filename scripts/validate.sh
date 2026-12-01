@@ -187,16 +187,11 @@ uv run --no-project --python 3.12 python ./scripts/kb/lint.py
 
 if (( run_axioms )); then
   echo ""
-  echo "# Testing the axiom sweep tool against its fixture matrix"
+  echo "# Checking the pinned axiom sweep in the consumer workspace"
   ./scripts/test-axiomsweep.sh
   echo ""
   echo "# Checking that no declaration depends on sorry or a non-standard axiom"
-  # VCVio's FFI C sources live in git submodules that Lake does not fetch,
-  # and every root-package executable links them.
-  if [ -e .lake/packages/VCVio/.git ]; then
-    git -C .lake/packages/VCVio submodule update --init --recursive --quiet
-  fi
-  lake exe axiomsweep --check
+  lake exe polyfun-axiomsweep --root ArkLib --check
 fi
 
 if (( run_docs )); then

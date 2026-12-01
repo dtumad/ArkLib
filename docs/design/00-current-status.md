@@ -29,7 +29,7 @@ them yet, there is no interaction-layer rewinding extractor, and state restorati
 cover an adversary whose private randomness interleaves with its oracle queries (see
 [below](#interaction-layer-security)).
 
-No declaration under `ArkLib/` depends on `sorryAx`; `lake exe axiomsweep --check` enforces this.
+No declaration under `ArkLib/` depends on `sorryAx`; `lake exe polyfun-axiomsweep --root ArkLib --check` enforces this.
 
 ## Supported baseline
 

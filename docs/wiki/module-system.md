@@ -156,7 +156,7 @@ because `ArkLibTest/` holds many `#guard_msgs` assertions wrapped around `#print
 would change that output and break every one of those guards. mathlib leaves `Archive` classic for
 the same reason. `allowNonModules = true` on the `ArkLibTest` library records the decision.
 
-`scripts/AxiomSweep.lean` is unaffected for the same reason: it calls `importModules` at the default
+PolyFun’s axiom sweep is unaffected for the same reason: it calls `importModules` at the default
 `.private` level, and at that level `importAll` is forced true for every module transitively, so the
 census still sees every proof body.
 
