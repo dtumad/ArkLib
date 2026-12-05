@@ -155,8 +155,8 @@ def Verifier.run {ι : Type} {ambient : OracleSpec ι}
 /-- `handler` answers every challenge query `c` with the distribution of `draw c`. Since the
 semantics of bind is lawful, this holds after every history of earlier queries. Ambient queries may
 lose probability mass, but a challenge query has exactly the mass of its draw. -/
-def FreshChallenges {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {ambient : OracleSpec ι} {P : PFunctor.{uA, 0}}
+def FreshChallenges {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {ι : Type} {ambient : OracleSpec ι} {P : PFunctor.{uA, 0}}
     {roles : PFunctor.Lens P rolePoly} {protocol : FreeM P PUnit}
     (handler : QueryImpl (ambient + challengeSpec roles protocol) m)
     (draw : QueryImpl (challengeSpec roles protocol) ProbComp) : Prop :=
@@ -165,8 +165,8 @@ def FreshChallenges {m : Type → Type v} [Monad m] [EvalDistSemantics m]
 
 /-- `FreshChallenges` for a handler with state: from every state, the challenge query `c` has
 the distribution of `draw c`. The challenge may change the state. -/
-def FreshChallengesAt {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {σ : Type} {ambient : OracleSpec ι}
+def FreshChallengesAt {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {ι : Type} {σ : Type} {ambient : OracleSpec ι}
     {P : PFunctor.{uA, 0}}
     {roles : PFunctor.Lens P rolePoly} {protocol : FreeM P PUnit}
     (handler : QueryImpl (ambient + challengeSpec roles protocol) (StateT σ m))

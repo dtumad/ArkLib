@@ -112,8 +112,9 @@ probability semantics.
 For every prover output type `ProverOut`, every `stmt ∉ inputLanguage` and every prover, the run
 `V.run stmt prover` accepts with an output in `outputLanguage` with probability at most `ε`. A run
 that fails in `m` adds no mass to this event. -/
-def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι}
+    {protocol : Protocol}
     {StmtOut : Path protocol → Type}
     (V : Verifier ambient protocol StmtIn StmtOut)
     (run : {α : Type} → OracleComp (ambient + challengeSpec plainRoles protocol) α → m α)
@@ -125,8 +126,9 @@ def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m
         ∃ stmtOut, decision = some stmtOut ∧ stmtOut ∈ outputLanguage transcript.path] ≤ ε
 
 /-- `Verifier.soundnessUsing` with the run's oracle queries answered by `handler`. -/
-abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Path protocol → Type}
     (V : Verifier ambient protocol StmtIn StmtOut)
     (handler : QueryImpl (ambient + challengeSpec plainRoles protocol) m)
@@ -138,7 +140,7 @@ abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics
 `outputLanguage` with positive probability. `impl` answers the ambient queries in `m` and `run`
 maps `m` into a monad with a probability semantics. -/
 def Verifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
-    [Monad m] [Monad n] [EvalDistSemantics n]
+    [Monad m] [Monad n] [LawfulMonad n] [EvalDistSemantics n] [LawfulEvalDistSemantics n]
     {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Path protocol → Type}
     (V : Verifier ambient protocol StmtIn StmtOut) (impl : QueryImpl ambient m)
@@ -151,8 +153,9 @@ def Verifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
 
 /-- `Verifier.validAcceptanceUsing` when `impl` already lands in a monad with a probability
 semantics. -/
-def Verifier.validAcceptanceWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+def Verifier.validAcceptanceWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Path protocol → Type}
     (V : Verifier ambient protocol StmtIn StmtOut) (impl : QueryImpl ambient m)
     (outputLanguage : (path : Path protocol) → Set (StmtOut path))
@@ -164,8 +167,9 @@ def Verifier.validAcceptanceWith {m : Type → Type v} [Monad m] [EvalDistSemant
 such pairs. The output claim is the verifier's output statement together with the data of its
 output oracles, read from the verifier's output map. An indexed family of input oracles enters as
 `OracleBundle.ofIndexed A O`. -/
-def OracleVerifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : OracleProtocol}
+def OracleVerifier.soundnessUsing {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : OracleProtocol}
     {StmtOut : Path protocol → Type} {inputOracles : OracleBundle}
     {outputOracles : Path protocol → OracleBundle}
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
@@ -180,8 +184,9 @@ def OracleVerifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSeman
         ∃ stmtOut, decision = some stmtOut ∧ stmtOut ∈ outputLanguage transcript.path] ≤ ε
 
 /-- `OracleVerifier.soundnessUsing` with the run's oracle queries answered by `handler`. -/
-abbrev OracleVerifier.soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : OracleProtocol}
+abbrev OracleVerifier.soundnessWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : OracleProtocol}
     {StmtOut : Path protocol → Type} {inputOracles : OracleBundle}
     {outputOracles : Path protocol → OracleBundle}
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
@@ -197,7 +202,7 @@ and to the prover's oracle messages are answered from the input data `stmt.2` an
 in `tr`. The event asks for the output statement together with its output oracle data to lie in
 `outputLanguage`. -/
 def OracleVerifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
-    [Monad m] [Monad n] [EvalDistSemantics n]
+    [Monad m] [Monad n] [LawfulMonad n] [EvalDistSemantics n] [LawfulEvalDistSemantics n]
     {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : OracleProtocol}
     {StmtOut : Path protocol → Type} {inputOracles : OracleBundle}
     {outputOracles : Path protocol → OracleBundle}
@@ -220,8 +225,9 @@ def OracleVerifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type
 
 /-- `OracleVerifier.validAcceptanceUsing` when `impl` already lands in a monad with a
 probability semantics. -/
-def OracleVerifier.validAcceptanceWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : OracleProtocol}
+def OracleVerifier.validAcceptanceWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : OracleProtocol}
     {StmtOut : Path protocol → Type} {inputOracles : OracleBundle}
     {outputOracles : Path protocol → OracleBundle}
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)

@@ -214,7 +214,8 @@ example {P : PFunctor.{1, 0}} (roles : PFunctor.Lens P rolePoly0)
   prefixDraw_combineDraw roles protocol₁ protocol₂ draw₁ draw₂
 
 /-- Soundness of a plain run interpreted in a monad `Type → Type 1` with no annotation. -/
-example {m : Type → Type 1} [Monad m] [EvalDistSemantics m] {ι StmtIn : Type}
+example {m : Type → Type 1} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {ι StmtIn : Type}
     {ambient : OracleSpec ι} {protocol : Protocol} {StmtOut : Path protocol → Type} (V : Verifier
       ambient protocol StmtIn StmtOut)
     (run : {α : Type} → OracleComp (ambient + challengeSpec plainRoles protocol) α → m α)
