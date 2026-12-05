@@ -230,7 +230,8 @@ that every event on the encoded move `encode x` has the same probability under `
 `sample`, and that the flip is the model event `modelEvent` on the encoded move. The model's
 sample and encoding may both depend on the full prefix. -/
 theorem ReceiverPrefix.flip_le_of_encoded_marginals
-    {m : Type → Type v} [Monad m] [EvalDistSemantics m] {protocol : FreeM P PUnit}
+    {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {protocol : FreeM P PUnit}
     (G : ∀ {t : FreeM P PUnit}, (pathPrefix : Cursor.Spine protocol t) → PartialTranscriptAt roles
       pathPrefix → Prop)
     (pfx : ReceiverPrefix roles protocol) (action : m (Move roles pfx.pos))

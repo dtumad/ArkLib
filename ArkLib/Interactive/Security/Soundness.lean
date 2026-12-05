@@ -120,8 +120,9 @@ probability semantics.
 For every prover output type `ProverOut`, every `stmt ∉ inputLanguage` and every prover, the run
 `V.run stmt prover` accepts with an output in `outputLanguage` with probability at most `ε`. A run
 that fails in `m` adds no mass to this event. -/
-def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι}
+    {protocol : Protocol}
     {StmtOut : Type}
     (V : Verifier ambient protocol StmtIn StmtOut)
     (run : {α : Type} → OracleComp (ambient + challengeSpec plainRoles protocol) α → m α)
@@ -133,8 +134,9 @@ def Verifier.soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m
         ∃ stmtOut, decision = some stmtOut ∧ stmtOut ∈ outputLanguage] ≤ ε
 
 /-- `Verifier.soundnessUsing` with the run's oracle queries answered by `handler`. -/
-abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Type}
     (V : Verifier ambient protocol StmtIn StmtOut)
     (handler : QueryImpl (ambient + challengeSpec plainRoles protocol) m)
@@ -146,7 +148,7 @@ abbrev Verifier.soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics
 `outputLanguage` with positive probability. `impl` answers the ambient queries in `m` and `run`
 maps `m` into a monad with a probability semantics. -/
 def Verifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
-    [Monad m] [Monad n] [EvalDistSemantics n]
+    [Monad m] [Monad n] [LawfulMonad n] [EvalDistSemantics n] [LawfulEvalDistSemantics n]
     {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Type}
     (V : Verifier ambient protocol StmtIn StmtOut) (impl : QueryImpl ambient m)
@@ -159,8 +161,9 @@ def Verifier.validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
 
 /-- `Verifier.validAcceptanceUsing` when `impl` already lands in a monad with a probability
 semantics. -/
-def Verifier.validAcceptanceWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
-    {ι : Type} {StmtIn : Type} {ambient : OracleSpec ι} {protocol : Protocol}
+def Verifier.validAcceptanceWith {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {ι : Type} {StmtIn : Type}
+    {ambient : OracleSpec ι} {protocol : Protocol}
     {StmtOut : Type}
     (V : Verifier ambient protocol StmtIn StmtOut) (impl : QueryImpl ambient m)
     (outputLanguage : Set StmtOut)
@@ -329,7 +332,8 @@ pair outside `inputLanguage` and every oracle prover, the run of `V` interpreted
 with an output in `outputLanguage` with probability at most `ε`. The output claim is the output
 statement together with the data of its output oracles. `soundnessUsing_iff_toPlain` states it
 as `Verifier.soundnessUsing` for `V.toPlain`, for every `run`. -/
-def soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m]
+def soundnessUsing {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (run : {α : Type} → OracleComp (ambient + challengeSpec oracleRoles protocol) α → m α)
     (inputLanguage : Set (StmtIn × inputOracles.Data))
@@ -341,7 +345,8 @@ def soundnessUsing {m : Type → Type v} [Monad m] [EvalDistSemantics m]
         ∃ stmtOut, decision = some stmtOut ∧ stmtOut ∈ outputLanguage] ≤ ε
 
 /-- `OracleVerifier.soundnessUsing` with the run's oracle queries answered by `handler`. -/
-abbrev soundnessWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
+abbrev soundnessWith {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (handler : QueryImpl (ambient + challengeSpec oracleRoles protocol) m)
     (inputLanguage : Set (StmtIn × inputOracles.Data))
@@ -412,7 +417,8 @@ private theorem outcome_transport {T T' : Type} (h : T = T') (g : T → T')
 
 /-- Any interpretation `run` commutes with a map `f` that is a transport of types, as far as
 the probability of an event is concerned. -/
-private theorem prEvent_run_map_cast {m : Type → Type v} [Monad m] [EvalDistSemantics m]
+private theorem prEvent_run_map_cast {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     {κ : Type} {spec : OracleSpec κ} (run : {α : Type} → OracleComp spec α → m α)
     {A B : Type} (f : A → B) (hf : ∃ e : A = B, ∀ a, f a = cast e a)
     (program : OracleComp spec A) (event : B → Prop) :
@@ -429,7 +435,8 @@ private theorem prEvent_run_map_cast {m : Type → Type v} [Monad m] [EvalDistSe
 queries of `V` at the erased nodes. The lemma holds for every interpretation `run`: the two runs
 differ by a relabelling of transcripts that is a transport of types, so `run` sees the same
 program on both sides. -/
-theorem soundnessUsing_iff_toPlain {m : Type → Type v} [Monad m] [EvalDistSemantics m]
+theorem soundnessUsing_iff_toPlain {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (run : {α : Type} → OracleComp (ambient + challengeSpec oracleRoles protocol) α → m α)
     (inputLanguage : Set (StmtIn × inputOracles.Data))
@@ -462,7 +469,7 @@ theorem soundnessUsing_iff_toPlain {m : Type → Type v} [Monad m] [EvalDistSema
 `protocol.plainHandler handler`, which answers the challenge query at a plain node with `handler`
 at the erased node. -/
 theorem soundnessWith_iff_toPlain {m : Type → Type v} [Monad m] [LawfulMonad m]
-    [EvalDistSemantics m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (handler : QueryImpl (ambient + challengeSpec oracleRoles protocol) m)
     (inputLanguage : Set (StmtIn × inputOracles.Data))
@@ -478,7 +485,7 @@ in `tr`. The event asks for the output statement together with its output oracle
 `outputLanguage`. When `run` commutes with `map`, `validAcceptanceUsing_iff_toPlain` states it as
 `Verifier.validAcceptanceUsing` for `V.toPlain`. -/
 def validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
-    [Monad m] [Monad n] [EvalDistSemantics n]
+    [Monad m] [Monad n] [LawfulMonad n] [EvalDistSemantics n] [LawfulEvalDistSemantics n]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (impl : QueryImpl ambient m) (run : {α : Type} → m α → n α)
     (outputLanguage : Set (OracleVerifier.Output StmtOut outputOracles))
@@ -494,7 +501,8 @@ def validAcceptanceUsing {m : Type → Type v} {n : Type → Type v'}
 
 /-- `OracleVerifier.validAcceptanceUsing` when `impl` already lands in a monad with a
 probability semantics. -/
-def validAcceptanceWith {m : Type → Type v} [Monad m] [EvalDistSemantics m]
+def validAcceptanceWith {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (impl : QueryImpl ambient m)
     (outputLanguage : Set (OracleVerifier.Output StmtOut outputOracles))
@@ -506,7 +514,8 @@ is `Verifier.validAcceptanceUsing` for `V.toPlain` at the same transcript. `run`
 decisions with different result types on the two sides, so without the condition the two
 predicates can differ. -/
 theorem validAcceptanceUsing_iff_toPlain {m : Type → Type v} {n : Type → Type v'}
-    [Monad m] [LawfulMonad m] [Monad n] [LawfulFunctor n] [EvalDistSemantics n]
+    [Monad m] [LawfulMonad m] [Monad n] [LawfulMonad n] [EvalDistSemantics n]
+    [LawfulEvalDistSemantics n]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (impl : QueryImpl ambient m) (run : {α : Type} → m α → n α)
     (run_map : ∀ {α β : Type} (f : α → β) (program : m α), run (f <$> program) = f <$> run program)
@@ -526,7 +535,7 @@ theorem validAcceptanceUsing_iff_toPlain {m : Type → Type v} {n : Type → Typ
 /-- In a lawful monad, `validAcceptanceWith` is `Verifier.validAcceptanceWith` for `V.toPlain` at
 the same transcript. -/
 theorem validAcceptanceWith_iff_toPlain {m : Type → Type v} [Monad m] [LawfulMonad m]
-    [EvalDistSemantics m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     (V : OracleVerifier ambient protocol StmtIn StmtOut inputOracles outputOracles)
     (impl : QueryImpl ambient m)
     (outputLanguage : Set (OracleVerifier.Output StmtOut outputOracles))
