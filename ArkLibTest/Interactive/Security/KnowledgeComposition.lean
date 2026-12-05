@@ -5,6 +5,7 @@ Authors: Quang Dao
 -/
 import ArkLib.Interactive.Security.Composition.RoundByRoundKnowledge
 import ArkLibTest.Interactive.Support
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Knowledge composition across an oracle seam
@@ -746,9 +747,7 @@ theorem indexed_composed :
   apply Verifier.rbrKnowledgeSoundness_append_of_pure indexedVerifier (fun _ => indexedVerifier)
     impl (fun n _ => n) (fun _ _ => rfl) (fun _ _ w => w) (fun _ _ _ w => w)
     indexed_standalone (fun _ => indexed_standalone)
-  · intro n tr w _
-    exact Nat.le_of_lt_succ w.isLt
-  · exact fun _ _ _ _ _ _ _ h => h
+  all_goals pvcgen
 
 /-- One Boolean challenge. -/
 abbrev challengeProtocol : Protocol := .liftBind (.challenge Bool) fun _ => .pure ⟨⟩

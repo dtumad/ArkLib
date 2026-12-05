@@ -10,6 +10,7 @@ import ArkLibTest.Interactive.Oracle.HiddenBitFixture
 import VCVio.OracleComp.EvalDist.AnswerMeasure
 import VCVio.OracleComp.QueryTracking.CostModel.Simulation
 import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Guessing a hidden runtime bit
@@ -124,14 +125,7 @@ theorem guess_success (guess : Bool) (secret : Nat) :
   simp only [prEvent_map, Answer, Option.map_map, Function.comp_def] at mass
   convert mass.trans ?_ using 1
   · rfl
-  · simp only [Option.map_some, Option.some.injEq]
-    rw [prEvent_eq_evalDist_of_discrete,
-      OracleComp.evalDist_liftM_query_apply (spec := coinSpec) () MeasurableSet.of_discrete]
-    have event : {hidden : Bool | (guess = hidden) = True} = {guess} := by
-      ext hidden
-      simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, eq_iff_iff, true_iff, eq_comm]
-    rw [event, OracleSpec.UniformAnswerMeasure.toMeasure_singleton]
-    rfl
+  pvcgen
 
 /-- Run results carry the discrete measurable space. -/
 local instance : MeasurableSpace (StatefulOracle.RunResult bitRuntime Boundary) := ⊤
@@ -371,13 +365,7 @@ theorem guess_match_probability (guess : Bool) (secret : Nat) :
       guess = b.state.1] = Pr{let hidden ← (coinSpec.query () : OracleComp coinSpec Bool)}[
       guess = hidden] := by
     rw [← prefix_hidden guess secret, prEvent_map]
-  rw [hidden, prEvent_eq_evalDist_of_discrete,
-    OracleComp.evalDist_liftM_query_apply (spec := coinSpec) () MeasurableSet.of_discrete]
-  have event : {hidden : Bool | guess = hidden} = {guess} := by
-    ext hidden
-    simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, eq_comm]
-  rw [event, OracleSpec.UniformAnswerMeasure.toMeasure_singleton]
-  rfl
+  pvcgen
 
 /-- The boundary-dependent error `1` on a matching hidden bit and `0` otherwise integrates to
 `1/2` over the prefix boundary. -/
@@ -414,9 +402,7 @@ theorem guess_bound (guess : Bool) (secret : Nat) :
   have bound := OracleVerifier.append_soundness_runtime bitRuntime bitVerifier () falseData
     (guessProver guess secret) (fun _ => False) Success (fun _ => (2 : ℝ≥0∞)⁻¹)
     (guess_integrated guess secret)
-  simpa only [not_false_eq_true, Set.ofPred_true, Measure.restrict_univ,
-    lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one,
-    prEvent_const_of_not _ not_false, zero_add] using bound
+  pvcgen
 
 /-- The pointwise runtime form gives the same bound with the boundary-dependent error `1` on a
 matching hidden bit and `0` otherwise. A uniform pointwise error of `1/2` would fail: the

@@ -6,6 +6,7 @@ Authors: Quang Dao
 module
 
 public import ArkLib.ProofSystem.Sumcheck.Interpreted
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-! # Execution under message interpretation
 
@@ -308,19 +309,9 @@ theorem execute_eq_verifier {ι : Type} (ambient : OracleSpec ι)
       simulateQ (QueryImpl.addLift impl (draw next k))
         ((verifier ambient inputs checks finish k).run st data prover) =
       execute next checks finish k st data (Prover.simulate impl prover) := by
-  rw [verifier_run]
-  simp only [simulateQ_bind, simulateQ_pure, _root_.map_bind, LawfulApplicative.map_pure]
-  rw [simulateQ_run_simulate_sampler]
-  have ha : (fun q => simulateQ (QueryImpl.addLift impl (draw (evaluate := evaluate) next k))
-      (liftM ((ambient + challengeSpec oracleRoles (protocol R M evaluate k)).query (.inl q)))) =
-      impl := funext fun q => QueryImpl.simulateQ_add_query_left _ _ q
-  have hc : (fun c => simulateQ (QueryImpl.addLift impl (draw (evaluate := evaluate) next k))
-      (liftM ((ambient + challengeSpec oracleRoles (protocol R M evaluate k)).query (.inr c)))) =
-      draw next k := funext fun c => QueryImpl.simulateQ_add_query_right _ _ c
-  rw [ha, hc]
-  unfold execute
-  rw [map_eq_bind_pure_comp]
-  rfl
+  simp only [verifier_run, simulateQ_bind, simulateQ_pure, simulateQ_run_simulate_sampler,
+    map_eq_bind_pure_comp, execute]
+  pvcgen
 
 /-- Closed actual execution commutes with evaluation-preserving representation interpretation,
 retaining all prover effects, leaf outputs and the original oracle behavior. -/

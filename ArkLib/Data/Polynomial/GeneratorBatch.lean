@@ -7,6 +7,7 @@ module
 
 public import ArkLib.Data.Polynomial.FiniteDomainQuotient
 public import ArkLib.Data.CodingTheory.ProximityGenerator.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Polynomial batching by zero-evading generators
@@ -101,9 +102,7 @@ theorem prob_zeroOn_generatorBatch_le {F S : Type} [Field F]
     Pr{let s ← $ᵗ S}[ZeroOn H (generatorBatch f (G s))] ≤ ENNReal.ofReal ε := by
   refine prob_zeroOn_generatorBatch_le_of_pointwise G (fun v hv => ?_) hf
   unfold CoreDefinitions.IsZeroEvadingGenerator at hG
-  exact le_trans (le_sSup (show Pr{let s ← $ᵗ S}[dotProduct (G s) v = 0] ∈
-    {y | ∃ u : Fin k → F, u ≠ 0 ∧ y = Pr{let s ← $ᵗ S}[dotProduct (G s) u = 0]} from
-      ⟨v, hv, rfl⟩)) hG
+  pvcgen
 
 /-! ## Power weights -/
 

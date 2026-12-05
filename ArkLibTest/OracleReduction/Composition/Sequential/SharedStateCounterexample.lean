@@ -5,6 +5,7 @@ Authors: ArkLib Contributors
 -/
 
 import ArkLib.OracleReduction.Composition.Sequential.Append.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Why fixed-initial-state completeness does not compose
@@ -132,9 +133,7 @@ theorem not_append_perfectCompleteness :
     Functor.map_map, StateT.run_map, StateT.run_set, StateT.run_get, map_pure] at hbad
   have hone := le_antisymm (prEvent_le_one _) hbad
   rw [OracleComp.OptionT.prEvent_mk_eq_one_iff] at hone
-  simp only [support_pure, Set.mem_singleton_iff, forall_eq, Option.some.injEq] at hone
-  obtain ⟨x, rfl, hfalse⟩ := hone
-  exact Bool.noConfusion hfalse
+  pvcgen
 
 end AppendStateCounterexample
 

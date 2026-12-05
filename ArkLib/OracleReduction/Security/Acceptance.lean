@@ -9,6 +9,7 @@ module
 public import ArkLib.OracleReduction.Security.Accumulation
 public import ArkLib.OracleReduction.Security.Guarded
 public import VCVio.EvalDist.Monad.Option
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Soundness from transcript event bounds
@@ -60,9 +61,7 @@ theorem soundness_of_rejection_event {σ : Type}
     ((simulateQ (impl.addLift challengeQueryImpl : QueryImpl _ (StateT σ ProbComp))
       (prover.run stmt wit)).run os)
     _ (fun x ↦ E stmt x.1.1) _ ?_
-  intro x _ hx
-  have hr := hreject stmt hstmt x.1.1 hx
-  simp [hr, simulateQ_pure, StateT.run_pure]
+  pvcgen
 
 end Verifier
 
@@ -155,11 +154,9 @@ theorem Reduction.ofTranscriptAndOutput_game_eq_map
       pure (stmt, extracted, out, pr.2.2)) =
     (fun result ↦ (stmt, e stmt result.1.2.2 result.1.1, result.2, result.1.2.2)) <$>
       R.run stmt wit := by
-  simp only [Extractor.Straightline.ofTranscriptAndOutput, OptionT.run_mk,
-    liftM_pure, bind_pure_comp]
-  rw [← Reduction.runWithLog_discard_logs_eq_run]
-  simp only [Functor.map_map]
-  rfl
+  simp only [Extractor.Straightline.ofTranscriptAndOutput, OptionT.run_mk, liftM_pure,
+    bind_pure_comp, ← Reduction.runWithLog_discard_logs_eq_run, Functor.map_map]
+  pvcgen
 
 /-- An actual-transcript event bound implies guarded knowledge soundness when every accepted
 output witness whose deterministic extraction fails certifies that event. Both the prover's

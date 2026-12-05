@@ -7,6 +7,7 @@ module
 
 public import ArkLib.Interactive.LiftContext
 public import ArkLib.Interactive.Composition
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Lifting oracle verifiers into a larger context
@@ -285,10 +286,7 @@ theorem run_mapOutput (V : OracleVerifier ambient protocol InnerIn InnerOut inpu
     V.run stmt data (Strategy.mapOutput f prover) =
       (fun obs => ⟨obs.1, f obs.1 obs.2.1, obs.2.2⟩) <$> V.run stmt data prover := by
   rw [run_eq_decideWith, run_eq_decideWith, Prover.simulate_mapOutput, run_mapOutput_focal]
-  simp only [map_eq_bind_pure_comp, bind_assoc]
-  refine bind_congr fun r => ?_
-  obtain ⟨tr, a, ⟨⟩⟩ := r
-  simp
+  pvcgen
 
 /-- Every accepted output of a run, with its output data, is compatible with the input statement
 and data. -/

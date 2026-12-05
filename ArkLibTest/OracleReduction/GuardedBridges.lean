@@ -6,6 +6,7 @@ Authors: ArkLib Contributors
 
 import ArkLib.OracleReduction.Security.GuardedBridges
 import ArkLib.OracleReduction.Security.GuardedSoundness
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Concrete guarded bridge regression tests
@@ -223,10 +224,6 @@ noncomputable def emptyKnowledgeState : rejecting.KnowledgeStateFunction (pure f
 
 example : rejecting.knowledgeSoundnessWith (pure false) impl
     (∅ : Set (Unit × Empty)) (∅ : Set (Unit × Empty)) emptyExtractor.foldExtractor 0 := by
-  have h : rejecting.rbrKnowledgeSoundnessWith (pure false) impl
-      (∅ : Set (Unit × Empty)) (∅ : Set (Unit × Empty)) (fun _ => Empty)
-      emptyExtractor emptyKnowledgeState (fun _ => 0) := fun _ i => Fin.elim0 i.1
-  simpa using rejectingGuard.knowledgeSoundnessWith_of_rbrKnowledgeSoundnessWith
-    emptyKnowledgeState h
+  pvcgen
 
 end GuardedBridgesRegression

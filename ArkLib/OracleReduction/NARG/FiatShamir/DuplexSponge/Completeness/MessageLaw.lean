@@ -9,6 +9,7 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ReferenceExecution
 public import VCVio.OracleComp.EvalDist.DiscreteTVDistBind
 public import VCVio.EvalDist.EvalDistEq
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Observable execution of the DSFS argument prover for interactive proofs
@@ -61,9 +62,7 @@ omit [SpongeSize U] in
 private theorem prEvent_ignore {α β : Type} (mx : ProbComp α) (my : ProbComp β)
     (event : β → Prop) :
     Pr{let x ← mx >>= fun _ => my}[event x] = Pr{let x ← my}[event x] := by
-  let : MeasurableSpace β := ⊤
-  rw [prEvent_eq_evalDist_of_discrete, prEvent_eq_evalDist_of_discrete,
-    OracleComp.evalDist_bind_const]
+  pvcgen
 
 /-- Expanding the continuation by one round updates the messages and both execution states. -/
 theorem remainingProverMessages_step (P : Prover oSpec StmtIn WitIn Bool Unit pSpec)

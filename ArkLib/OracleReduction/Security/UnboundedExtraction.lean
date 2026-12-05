@@ -6,6 +6,7 @@ Authors: ArkLib Contributors
 module
 
 public import ArkLib.OracleReduction.Security.Acceptance
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Unbounded straightline extraction
@@ -174,9 +175,7 @@ theorem relationSoundness_of_knowledgeSoundnessWith
   refine prEvent_simulate_run_bind_liftM init _ _ _
     (fun r => liftM (extractor stmtIn r.1.1.2.2 r.1.1.1 r.2.1.fst r.2.2).run)
     (fun r e => (stmtIn, e, r.1.2, r.1.1.2.2)) Prod.fst _ _ (fun r => ?_) fun r e => ?_
-  · obtain ⟨⟨⟨_, _, _⟩, _⟩, _, _⟩ := r
-    simp
-  · simp [hstmtIn]
+  all_goals pvcgen
 
 /-- The classical selector satisfies the knowledge game exactly when the verifier is relation
 sound. -/

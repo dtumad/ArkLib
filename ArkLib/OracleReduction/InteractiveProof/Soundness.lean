@@ -9,6 +9,7 @@ public import ArkLib.OracleReduction.NARG.Adapter
 public import ArkLib.OracleReduction.Security.UnboundedExtraction
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 public import VCVio.OracleComp.QueryTracking.QueryLog
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Adaptive public-coin interactive security
@@ -188,9 +189,7 @@ theorem adaptiveKnowledgeSoundnessExp_prEvent
       (fun v => pure (base (x, v, z)))]
     simp only [liftCompLeft, liftCompRight, ← liftComp_map, fst_map_withQueryLog]
   simp only [adaptiveRelationSoundnessExp, AdaptiveGame.run]
-  rw [erase]
-  simp only [StateT.run'_eq, simulateQ_bind, simulateQ_pure, StateT.run_bind,
-    StateT.run_pure, map_bind, map_pure]
+  pvcgen
 
 /-- Bound extraction failure for one named straight-line extractor against every admissible
 adversary. -/
@@ -1114,17 +1113,15 @@ theorem adaptiveKnowledgeSoundnessExp_ofNARG
       (Extractor.StraightlineWithCoins.ofNARG E) (AdaptiveProver.ofNARG P) =
       (fun a => (a.1, a.2.1, a.2.2, ())) <$>
         adaptiveNARGKnowledgeSoundnessExp init impl V.toNARG E P := by
-  simp only [adaptiveKnowledgeSoundnessExp, AdaptiveProver.run_ofNARG,
-    withQueryLog_map, withQueryLog_liftComp_left, AdaptiveGame.runWithExtractor,
-    AdaptiveGame.execute, adaptiveNARGKnowledgeSoundnessExp,
-    map_bind, bind_map_left, simulateQ_bind, simulateQ_pure, pure_bind, bind_assoc,
-    Functor.map_map, StateT.run'_bind', StateT.run'_pure']
-  simp only [QueryImpl.addLift_def, QueryImpl.add_lift_right, QueryImpl.liftTarget_self,
-    QueryImpl.simulateQ_add_liftComp_left,
-    Extractor.StraightlineWithCoins.ofNARG, QueryLog.fst_inl, Fin.cons_zero, Verifier.run]
-  simp [NARG.Verifier.runWithLog, Verifier.toNARG, liftCompLeft, liftCompRight,
-    QueryImpl.simulateQ_add_liftM_left, QueryImpl.simulateQ_add_liftM_right,
-    QueryLog.publicQueries]
+  simp only [adaptiveKnowledgeSoundnessExp, AdaptiveProver.run_ofNARG, withQueryLog_map,
+    withQueryLog_liftComp_left, AdaptiveGame.runWithExtractor, AdaptiveGame.execute,
+    adaptiveNARGKnowledgeSoundnessExp, map_bind, bind_map_left, simulateQ_bind, simulateQ_pure,
+    pure_bind, bind_assoc, Functor.map_map, StateT.run'_bind', StateT.run'_pure',
+    QueryImpl.addLift_def, QueryImpl.add_lift_right, QueryImpl.liftTarget_self,
+    QueryImpl.simulateQ_add_liftComp_left, Extractor.StraightlineWithCoins.ofNARG,
+    QueryLog.fst_inl, Fin.cons_zero, Verifier.run, NARG.Verifier.runWithLog, Verifier.toNARG,
+    liftCompLeft, liftCompRight, QueryLog.publicQueries]
+  pvcgen
 end Verifier
 
 namespace Verifier

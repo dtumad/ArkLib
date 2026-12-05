@@ -9,6 +9,7 @@ public import ArkLib.Interactive.Composition.Reduction
 public import ArkLib.Interactive.Security.Completeness
 public import ArkLib.Interactive.Security.Composition.Experiment
 public import ArkLib.ToMathlib.Data.ENNReal.Operations
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Completeness of appended reductions
@@ -272,10 +273,7 @@ theorem Reduction.appendBoundaryRun_eq_of_pure
   rw [Reduction.append_runOutcome, Reduction.appendBoundaryRun_eq]
   refine bind_congr fun o => ?_
   obtain ⟨r, hr⟩ := hpure (Transcript.path o.1) (toPlainView protocol₁ o.1)
-  rw [hr, simulateQ_pure]
-  rw [LawfulMonad.pure_bind]
-  refine bind_congr fun x => ?_
-  rw [LawfulMonad.pure_bind]
+  pvcgen
 
 /-- With a stateless ambient implementation the prefix decision may be taken at the boundary:
 the two experiments are equal in distribution. -/

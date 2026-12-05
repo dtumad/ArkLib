@@ -10,6 +10,7 @@ public import ArkLib.ProofSystem.Sumcheck.DomainEquivalence
 public import ArkLib.ProofSystem.Sumcheck.LegacySoundness
 public import ArkLib.ProofSystem.Sumcheck.ComputableSoundness
 public import ArkLib.ProofSystem.Sumcheck.Impl.Projection
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Computable Sumcheck
@@ -312,9 +313,7 @@ theorem run_interpreted (k : ℕ) (st : State k) (data : inputs.Data)
           (sampler oracleRoles _ fun c => liftM
             ((ambient + challengeSpec oracleRoles (protocolOn R M eval k)).query (.inr c))) := by
   rw [Interpreted.verifier_run, map_eq_bind_pure_comp]
-  refine bind_congr fun x => ?_
-  rcases x with ⟨tr, out, u⟩
-  rfl
+  pvcgen
 
 include hf in
 /-- Interpreting messages and retained data preserves the whole passive verifier run,

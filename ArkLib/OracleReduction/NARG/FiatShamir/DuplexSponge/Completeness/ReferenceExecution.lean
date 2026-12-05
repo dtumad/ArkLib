@@ -8,6 +8,7 @@ module
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.Execution
 public import ArkLib.OracleReduction.ProtocolSpec.PrefixLemmas
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Scheduled DSFS execution
@@ -401,10 +402,7 @@ lemma reconstructedRun_succ (a : QueryImpl o Target)
   apply bind_congr
   intro runResult
   split <;> rename_i hd <;> split <;> rename_i he
-  · rfl
-  · cases hd.symm.trans he
-  · cases hd.symm.trans he
-  · rfl
+  all_goals pvcgen
 
 end DuplexSpongeFS.ScheduledExecution
 

@@ -6,6 +6,7 @@ Authors: Pablo Martín Vinuelas, Tobias Rothmann
 module
 
 public import ArkLib.Commitments.Functional.Hachi.Sumcheck.Rounds
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
   # Final evaluation
@@ -321,22 +322,8 @@ lemma finalEvalProver_run_support {TCom Wit : Type}
       x.1 0 = computeY stmt wit ∧
         x.2 = ((⟨stmt.zc.t, stmt.challenges, computeY stmt wit⟩ : WEvalStatement TCom F m₀),
           wit) := by
-  have step1 : (finalEvalProver (oSpec := oSpec) Φ m₀ m₁ computeY).runToRound
-        (Fin.last 1) stmt wit
-      = (finalEvalProver (oSpec := oSpec) Φ m₀ m₁ computeY).processRound (0 : Fin 1)
-          ((finalEvalProver (oSpec := oSpec) Φ m₀ m₁ computeY).runToRound
-            ((0 : Fin 1).castSucc) stmt wit) :=
-    Prover.runToRound_succ (0 : Fin 1) stmt wit _
-  have step0 : (finalEvalProver (oSpec := oSpec) Φ m₀ m₁ computeY).runToRound
-        ((0 : Fin 1).castSucc) stmt wit
-      = pure ((fun i => Fin.elim0 i), (stmt, wit)) := rfl
-  intro x hx
-  unfold Prover.run at hx
-  rw [step1, step0, Prover.processRound_of_dir_eq_P_to_V (0 : Fin 1) rfl] at hx
-  simp only [finalEvalProver, Fin.isValue, Fin.vcons_of_one, pure_bind, liftM_pure,
-    support_pure, Set.mem_singleton_iff] at hx
-  subst hx
-  exact ⟨rfl, rfl⟩
+  simp only [finalEvalProver, Fin.isValue, Fin.vcons_of_one, Prover.run]
+  pvcgen
 
 omit [NeZero q] [IsCyclotomic Φ] [SampleableType F] in
 /-- **Honest-run characterization.** Every outcome of an honest run is the single success carrying

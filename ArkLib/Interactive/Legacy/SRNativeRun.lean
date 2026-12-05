@@ -11,6 +11,7 @@ public import ArkLib.Interactive.Legacy.Security
 public import ArkLib.Interactive.Security.StateRestoration.Notions
 public import ArkLib.OracleReduction.Composition.Sequential.NoAmbient
 public import ArkLib.OracleReduction.InteractiveProof.StateRestorationSoundness
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Fixed-table execution of the salted native game
@@ -110,9 +111,7 @@ theorem srNativeSoundnessRun {Out : StmtIn → Path (saltedProtocol Salt pSpec) 
     rw [← simulateQ_map]
     exact congrArg (simulateQ (nativeFixed table)) (loggingOracle.fst_map_run_simulateQ adv)
   rw [← hlog, bind_map_left]
-  apply bind_congr
-  rintro ⟨⟨stmt, path, out⟩, log⟩
-  exact LawfulApplicative.map_pure _ _
+  pvcgen
 
 /-- Run the legacy extractor on the salt, decoded transcript and relabelled prover log. -/
 def embedSRExtractor (E : IP.SRExtractor StmtIn W pSpec (Salt := Salt)) :

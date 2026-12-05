@@ -11,6 +11,7 @@ public import ArkLib.Interactive.Security.Soundness
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.EvalDist.Monad.Disagreement.Measure
 public import VCVio.OracleComp.StatefulOracle.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Composition soundness
@@ -838,10 +839,7 @@ theorem Verifier.boundaryDecidedRun_eq_of_pure {protocol₁ : Protocol} {protoco
   rw [Verifier.append_run_eq, Verifier.boundaryDecidedRun_eq]
   refine bind_congr fun o => ?_
   obtain ⟨r, hr⟩ := hpure (Transcript.path o.1) (toPlainView protocol₁ o.1)
-  rw [hr, liftComp_pure]
-  erw [LawfulMonad.pure_bind]
-  refine bind_congr fun x => ?_
-  erw [LawfulMonad.pure_bind]
+  pvcgen
 
 /-- With a stateless ambient implementation the prefix decision may be taken at the boundary:
 the two experiments are equal in distribution. -/
