@@ -82,6 +82,7 @@ theorem interactive_complete :
   simp only [OptionT.prEvent_mk, map_bind, map_pure, Option.elim_map,
     Set.mem_univ, and_self, Function.comp_def]
   pvcgen
+  simp [Finset.filter_insert, Finset.filter_singleton]
 
 /-- The conclusion of the old fixed-default completeness claim is false. -/
 theorem fixed_default_not_complete :
