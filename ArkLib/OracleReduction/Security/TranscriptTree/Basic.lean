@@ -7,6 +7,7 @@ module
 
 public import ArkLib.OracleReduction.Security.Basic
 public import VCVio.OracleComp.EvalDist.Measure
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
   # Trees of transcripts — core definitions
@@ -472,9 +473,7 @@ theorem not_accepting_of_failure {init : ProbComp σ}
       ProbComp (Option StmtOut)) = (init >>= fun _ => pure none) := by congr 1
   rw [hc] at h
   obtain ⟨s, hs⟩ := OracleComp.support_nonempty (spec := unifSpec) init
-  obtain ⟨out, hout, _⟩ := h none ((mem_support_bind_iff init _ _).2
-    ⟨s, hs, (mem_support_pure_iff _ _).2 rfl⟩)
-  cases hout
+  pvcgen
 
 end Verifier
 

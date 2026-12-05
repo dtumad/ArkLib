@@ -17,6 +17,7 @@ public import ToMathlib.Data.Vector
 public import VCVio.OracleComp.Constructions.Replicate
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.SimSemantics.OptionT.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
   # Execution Semantics of Interactive Oracle Reductions
@@ -758,9 +759,7 @@ theorem Reduction.run_of_prover_first [ProverOnly pSpec] (stmt : StmtIn) (wit : 
         let stmtOut ← (reduction.verifier.verify stmt transcript).run
         return (⟨transcript, ctxOut⟩, ← stmtOut.getM)) := by
   simp only [Reduction.run, Verifier.run]
-  rw [Prover.run_of_prover_first]
-  simp only [liftComp_eq_liftM, bind_assoc, pure_bind, monadLift_bind, monadLift_pure,
-    monadLift_liftM_OptionT]
+  pvcgen
 
 namespace Reduction
 

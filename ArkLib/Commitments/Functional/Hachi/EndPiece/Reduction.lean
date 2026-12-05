@@ -8,6 +8,7 @@ module
 public import ArkLib.Commitments.Functional.Hachi.Sumcheck.FinalEval
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.Guarded
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.NoChallenge
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
   # The end-piece — closing the Hachi evaluation
@@ -278,22 +279,8 @@ lemma endPieceProver_run_support {TCom : Type}
     (stmt : WEvalStatement TCom F m₀) (wit : LiftedWitness Φ μ n) :
     ∀ x ∈ support ((endPieceProver (oSpec := oSpec) (TCom := TCom) Φ m₀).run stmt wit),
       x.1 0 = wit ∧ x.2 = ((), ()) := by
-  have step1 : (endPieceProver (oSpec := oSpec) (TCom := TCom) Φ m₀).runToRound
-        (Fin.last 1) stmt wit
-      = (endPieceProver (oSpec := oSpec) (TCom := TCom) Φ m₀).processRound (0 : Fin 1)
-          ((endPieceProver (oSpec := oSpec) (TCom := TCom) Φ m₀).runToRound
-            ((0 : Fin 1).castSucc) stmt wit) :=
-    Prover.runToRound_succ (0 : Fin 1) stmt wit _
-  have step0 : (endPieceProver (oSpec := oSpec) (TCom := TCom) Φ m₀).runToRound
-        ((0 : Fin 1).castSucc) stmt wit
-      = pure ((fun i => Fin.elim0 i), wit) := rfl
-  intro x hx
-  unfold Prover.run at hx
-  rw [step1, step0, Prover.processRound_of_dir_eq_P_to_V (0 : Fin 1) rfl] at hx
-  simp only [endPieceProver, Fin.isValue, Fin.vcons_of_one, pure_bind, liftM_pure,
-    support_pure, Set.mem_singleton_iff] at hx
-  subst hx
-  exact ⟨rfl, rfl⟩
+  simp only [endPieceProver, Fin.isValue, Fin.vcons_of_one, pure_bind, liftM_pure, Prover.run]
+  pvcgen
 
 omit [NeZero q] [IsCyclotomic Φ] in
 /-- **Honest-run characterization.** Every outcome of an honest run is the single success with

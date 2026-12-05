@@ -8,6 +8,7 @@ module
 public import ArkLib.Data.Probability.Uniform
 public import VCVio.EvalDist.ProbabilityBounds
 public import Mathlib.Algebra.Field.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-! # Bad challenges for affine factors
 
@@ -50,9 +51,7 @@ exactly `1 / |F|`. -/
 theorem prob_factor_eq_zero (W label : U → F) (u : U) (β : F) :
     Pr{let γ ← $ᵗ F}[W u + β * label u + γ = 0] =
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
-  rw [prEvent_congr ($ᵗ F) _ (fun γ => γ = -(W u + β * label u))
-    (factor_eq_zero_iff W label u β)]
-  exact SampleableType.prEvent_uniformSample_eq_singleton _
+  pvcgen
 
 /-- A single factor vanishes with probability at most `1 / |F|` under joint challenges. -/
 theorem prob_factor_eq_zero_le (W label : U → F) (u : U) :

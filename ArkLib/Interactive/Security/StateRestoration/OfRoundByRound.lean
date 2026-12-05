@@ -9,6 +9,7 @@ public import ArkLib.Interactive.Security.StateRestoration.PlainTable
 public import ArkLib.Interactive.Security.StateRestoration.PlainCost
 public import ArkLib.Interactive.Security.StateRestoration.PlainTrace
 public import ArkLib.Interactive.Security.StateRestoration.CachedBound
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Round-by-round soundness implies state-restoration soundness
@@ -279,10 +280,7 @@ theorem Verifier.srKnowledgeSoundnessWith_of_rbrKnowledgeSoundness (F : KState)
     (fun obs out => (decode obs.stmt obs.view.1
       (cast (congrArg (WitOut obs.stmt) obs.view.2.symm) out)).bind
         (F.extractAlong obs.stmt obs.view.1)) (fun _ _ => rfl) ?_ hcounts
-  intro obs out w
-  dsimp only
-  intro hd _
-  simp only [hd, Option.bind_some]
+  pvcgen
 
 /-- If the optional result of backward extraction on supported valid acceptances agrees
 with `f` on the statement and prover messages, the deterministic extractor using `f`

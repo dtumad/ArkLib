@@ -6,6 +6,7 @@ Authors: Quang Dao
 module
 
 public import ArkLib.ProofSystem.Sumcheck.Indexed
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-! # Boundary execution equations for Sumcheck intervals -/
 
@@ -68,9 +69,6 @@ theorem intervalVerifier_run_zero {ι : Type} (ambient : OracleSpec ι)
       Outcome oracleRoles (protocol R deg 0) (fun _ => Out)
         (fun _ => RoundStatement R n ⟨0 + start, by omega⟩ ×
           (∀ i, PolynomialData R n deg i)))) = _
-  erw [run_done]
-  rw [map_eq_bind_pure_comp]
-  simp only [LawfulMonad.bind_assoc, LawfulMonad.pure_bind]
-  rfl
+  pvcgen
 
 end Sumcheck

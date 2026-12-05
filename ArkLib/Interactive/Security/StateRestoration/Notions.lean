@@ -9,6 +9,7 @@ public import ArkLib.Interactive.Security.StateRestoration.Plain
 public import ArkLib.Interactive.Security.Soundness
 public import ArkLib.Interactive.Security.KnowledgeSoundness
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # State-restoration soundness and knowledge soundness for plain protocols
@@ -84,16 +85,8 @@ theorem srExtractionGame_marginal {α : Type} (V : Verifier ambient protocol Stm
     (fun z => project z.1 z.2.1) <$>
         oracle.experiment (srExtractionGame V witness readWitness E adv) =ᵈ
       (fun obs => project obs.stmt obs) <$> oracle.experiment (srGame V adv) := by
-  rw [← StatefulOracle.experiment_map oracle _ (srExtractionGame V witness readWitness E adv),
-    ← StatefulOracle.experiment_map oracle _ (srGame V adv (OracleSpec.SubSpec.identity ambient))]
-  simp only [srExtractionGame, _root_.map_bind, Functor.map_map, StatefulOracle.experiment,
-    StatefulOracle.runGame]
-  refine EvalDistEq.bind_right (m := ProbComp) _ fun initial => ?_
-  let impl := oracle.withImports.impl
-  have marginal := run'_bind_map_const (β := fun obs : RunOutcome => Option (WitIn obs.stmt)) impl
-    (srGame V adv) (fun obs => obs.extractWith witness readWitness E)
-    (fun obs => project obs.stmt obs) initial
-  with_reducible exact marginal
+  simp only [srExtractionGame, _root_.map_bind, StatefulOracle.experiment, StatefulOracle.runGame]
+  pvcgen
 
 variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)]
   [∀ q, SampleableType (challengeSpec plainRoles protocol q)]

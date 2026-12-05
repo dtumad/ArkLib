@@ -6,6 +6,7 @@ Authors: ArkLib Contributors
 
 import ArkLib.OracleReduction.Composition.Sequential.GuardedCompleteness
 import ArkLibTest.OracleReduction.Composition.Sequential.SharedStateCounterexample
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Completeness boundaries for sequential composition
@@ -73,11 +74,7 @@ theorem rejecting_complete_error_one {σ : Type} (init : ProbComp σ)
     (impl : QueryImpl oracle (StateT σ ProbComp)) :
     ((Reduction.id : Reduction oracle Bool Unit Bool Unit !p[]).append rejecting).completeness
       init impl Set.univ Set.univ 1 := by
-  simpa only [zero_add] using Reduction.append_completeness_of_guarded_verifiers
-    (Reduction.id : Reduction oracle Bool Unit Bool Unit !p[]) rejecting
-    ⟨fun _ _ => true, fun stmt _ => stmt, fun _ _ => rfl⟩ rejectingForm
-    (fun hn => by omega) (Reduction.id_perfectCompleteness init impl)
-    (fun _ => by simp [Reduction.completeness])
+  pvcgen
 
 /-- An always-rejecting verifier is not perfectly complete. -/
 theorem rejecting_not_perfect {σ : Type} (init : ProbComp σ)

@@ -6,6 +6,7 @@ Authors: Quang Dao
 module
 
 public import ArkLib.Data.CodingTheory.ProximityGap.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Uniform sampling of affine images
@@ -72,8 +73,6 @@ theorem uniform_affine_combination {ι : Type} [Fintype ι] [DecidableEq ι]
   simp only [prEvent_norm]
   conv_rhs => rw [← bind_pure_comp]
   apply OracleComp.prEvent_bind_congr_of_support
-  intro x _
-  simpa only [bind_pure_comp] using
-    OracleComp.prEvent_bind_const ($ᵗ L.ker : ProbComp _) (pure (P x.val))
+  pvcgen
 
 end ProximityGap

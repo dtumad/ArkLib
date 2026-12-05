@@ -8,6 +8,7 @@ module
 
 public import ArkLib.ProofSystem.Fri.Spec.QuerySoundness
 public import VCVio.OracleComp.SimSemantics.OptionT.Basic
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
 # Rejection semantics of the FRI query verifier
@@ -133,9 +134,7 @@ theorem eval_verifyQueries_ne_none_iff {l : ℕ} (hs : (∑ j, (s j).val) ≤ n)
       ∀ j i, (simulateQ (OracleInterface.simOracle0 (FinalOracleStatement s ω) o)
         (checkRound s hs (finalPolynomial s o) (α i) i (xs j))).run = true := by
   rw [eval_verifyQueries]
-  split_ifs with h
-  · exact iff_of_true (by simp) h
-  · exact iff_of_false (by simp) h
+  pvcgen
 
 /-- The oracle-verifier wrapper has exactly the same acceptance semantics as its core. -/
 theorem simulate_queryVerifier (hs : (∑ j, (s j).val) ≤ n)

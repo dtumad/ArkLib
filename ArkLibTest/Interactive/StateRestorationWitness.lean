@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: ArkLib Contributors
 -/
 import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-! State-restoration tests for witness decoding that can fail or use completed challenges. -/
 
@@ -238,10 +239,8 @@ with probability one half. -/
 private theorem bad_probability (payload : Bool) :
     Pr{let z ← game (prover payload)}[bad z] = 1 / 2 := by
   rw [game_eq, prEvent_map]
-  rw [prEvent_congr _ _ (fun b => b = !payload) (fun b => by
-    simpa [bad] using valid_iff payload b)]
-  rw [SampleableType.prEvent_uniformSample_eq_singleton, one_div]
-  simp
+  simp only [bad, valid_iff]
+  pvcgen
 
 /-- At budget zero, one half is the sharp SR knowledge error for the failing extractor. -/
 example (ε : ℝ≥0∞) :

@@ -7,6 +7,7 @@ module
 
 public import ArkLib.OracleReduction.LiftContext.Lens
 public import ArkLib.OracleReduction.Security.RoundByRound
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-!
   ## Lifting Reductions to Larger Contexts
@@ -655,11 +656,9 @@ private theorem prEvent_simulate_map {α β : Type}
       (simulateQ impl (f <$> oa).run).run' (← init)}[event x] =
     Pr{let x ← OptionT.mk do
       (simulateQ impl oa.run).run' (← init)}[event (f x)] := by
-  simp only [OptionT.run_map, simulateQ_map, StateT.run'_map', ← map_bind]
-  rw [OptionT.prEvent_mk, prEvent_map, OptionT.prEvent_mk]
-  apply prEvent_congr _ _ _
-  intro o
-  cases o <;> rfl
+  simp only [OptionT.run_map, simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map,
+    ← map_bind, OptionT.prEvent_mk, Option.elim_map]
+  pvcgen
 
 namespace Verifier
 

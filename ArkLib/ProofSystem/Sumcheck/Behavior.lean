@@ -6,6 +6,7 @@ Authors: Quang Dao
 module
 
 public import ArkLib.ProofSystem.Sumcheck.IntervalExecution
+import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 
 /-! # Retained arbitrary input behavior at interval boundaries
 
@@ -151,9 +152,6 @@ theorem behaviorIntervalVerifier_run_zero (D : Fin d → R) {ι : Type} (ambient
       Outcome oracleRoles (protocol R deg 0) (fun _ => Out)
         (fun _ => RoundStatement R n ⟨0 + start, by omega⟩ ×
           (∀ _ : Unit, (Fin n → R) → R)))) = _
-  erw [run_done]
-  rw [map_eq_bind_pure_comp]
-  simp only [LawfulMonad.bind_assoc, LawfulMonad.pure_bind]
-  rfl
+  pvcgen
 
 end Sumcheck
