@@ -19,8 +19,8 @@ linter.style.header = false
 # (doc-gen4, checkdecls) are therefore required by the separate package in `docbuild/`.
 [[require]]
 name = "VCVio"
-git = "https://github.com/Verified-zkEVM/VCVio"
-rev = "e50f355e452233cdfacdc8b860cd338496005954"
+git = "https://github.com/dtumad/VCVio"
+rev = "99ae1c5a5f25313b6fa157c018fd83786cc47371"
 
 [[require]]
 name = "CompPoly"
