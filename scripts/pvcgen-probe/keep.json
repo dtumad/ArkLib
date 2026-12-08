@@ -1,0 +1,270 @@
+{
+ "ArkLibTest/Data/Polynomial/FiniteDomainQuotient.lean": [
+  [
+   "example",
+   "",
+   4
+  ],
+  [
+   "example",
+   "",
+   5
+  ]
+ ],
+ "ArkLib/Commitments/Functional/Hachi/EndPiece/Reduction.lean": [
+  [
+   "lemma",
+   "endPieceProver_run_support",
+   1
+  ]
+ ],
+ "ArkLib/Commitments/Functional/Hachi/Sumcheck/FinalEval.lean": [
+  [
+   "lemma",
+   "finalEvalProver_run_support",
+   1
+  ]
+ ],
+ "ArkLib/Interactive/LiftContext.lean": [
+  [
+   "theorem",
+   "Verifier.run_mapOutput",
+   1
+  ],
+  [
+   "theorem",
+   "Verifier.liftContext_run",
+   1
+  ]
+ ],
+ "ArkLib/Interactive/Security/Composition/RoundByRoundKnowledge.lean": [
+  [
+   "theorem",
+   "Verifier.rbrKnowledgeSoundness_append_of_pure_prefix",
+   1
+  ]
+ ],
+ "ArkLib/Interactive/Security/Soundness.lean": [
+  [
+   "theorem",
+   "Verifier.validAcceptance_iff_support",
+   1
+  ]
+ ],
+ "ArkLib/Interactive/Security/Extractor.lean": [
+  [
+   "theorem",
+   "run'_bind_map_const",
+   1
+  ]
+ ],
+ "ArkLib/NonInteractiveArgument/NARG.lean": [
+  [
+   "theorem",
+   "adaptiveNARGKnowledgeSoundnessExp_liftNARGExtractor",
+   1
+  ],
+  [
+   "theorem",
+   "adaptiveNARGKnowledgeSoundnessExp_liftComp",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/Composition/Sequential/Append/Completeness.lean": [
+  [
+   "theorem",
+   "run_eq_of_pure_verifier",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/Composition/Sequential/Append/OrdinaryComposition.lean": [
+  [
+   "theorem",
+   "append_prefix_bad_le",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/InteractiveProof/StateRestorationSoundness.lean": [
+  [
+   "theorem",
+   "SRProver.toReduction_ofReduction",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/NARG/FiatShamir/Canonical/Security/Proofs/Soundness.lean": [
+  [
+   "lemma",
+   "logged_fsSaltedVerify",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/Security/Accumulation.lean": [
+  [
+   "theorem",
+   "prob_state_processRound_prover_le",
+   1
+  ],
+  [
+   "theorem",
+   "prob_state_processRound_challenge_le",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/Security/Basic.lean": [
+  [
+   "theorem",
+   "Verifier.id_soundness",
+   1
+  ]
+ ],
+ "ArkLib/OracleReduction/Security/GuardedRoundByRound.lean": [
+  [
+   "theorem",
+   "GuardedForm.check_and_of_prEvent_pos",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/Component/CheckClaim.lean": [
+  [
+   "theorem",
+   "reduction_completeness",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/Component/ReduceClaim.lean": [
+  [
+   "theorem",
+   "reduction_completeness_of_imp",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/Fri/Spec/BadEvents.lean": [
+  [
+   "theorem",
+   "queryBad_concat_iff",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/Sumcheck/Behavior.lean": [
+  [
+   "theorem",
+   "behaviorIntervalVerifier_run_zero",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/Sumcheck/IntervalExecution.lean": [
+  [
+   "theorem",
+   "intervalVerifier_run_zero",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/ToyProblem/Spec/SimplifiedIOR.lean": [
+  [
+   "theorem",
+   "mem_outputRelationFor_of_probEvent_pos_oracleVerifier_run",
+   1
+  ]
+ ],
+ "ArkLib/Security/Game.lean": [
+  [
+   "theorem",
+   "run_eq_runOption",
+   1
+  ],
+  [
+   "theorem",
+   "prEvent_runWithExtractor_eq",
+   1
+  ]
+ ],
+ "ArkLib/ProofSystem/ToyProblem/Spec/General.lean": [
+  [
+   "lemma",
+   "oracleVerifier_verify_simulateQ_eq_pure",
+   1
+  ]
+ ],
+ "ArkLibTest/Data/Probability/Uniform.lean": [
+  [
+   "example",
+   "",
+   2
+  ]
+ ],
+ "ArkLibTest/Interactive/NARGProof.lean": [
+  [
+   "theorem",
+   "readTwice_false",
+   1
+  ]
+ ],
+ "ArkLib/Security/PrivateCoins.lean": [
+  [
+   "theorem",
+   "simulateQ_add_add_liftComp_right",
+   1
+  ]
+ ],
+ "ArkLibTest/Interactive/Oracle/HiddenBitAccess.lean": [
+  [
+   "theorem",
+   "guess_success",
+   1
+  ]
+ ],
+ "ArkLibTest/Interactive/Security/CompositionSoundness.lean": [
+  [
+   "theorem",
+   "uniform_guess",
+   1
+  ]
+ ],
+ "ArkLibTest/Interactive/Security/PrivateCoins.lean": [
+  [
+   "theorem",
+   "accept_half",
+   1
+  ]
+ ],
+ "ArkLibTest/Interactive/Security/RuntimeSoundness.lean": [
+  [
+   "theorem",
+   "guess_success",
+   1
+  ],
+  [
+   "theorem",
+   "guess_match_probability",
+   1
+  ]
+ ],
+ "ArkLibTest/OracleReduction/Composition/Sequential/Completeness.lean": [
+  [
+   "theorem",
+   "rejecting_complete_error_one",
+   1
+  ]
+ ],
+ "ArkLibTest/OracleReduction/Composition/Sequential/QuantitativeGuarded.lean": [
+  [
+   "theorem",
+   "rejection_probability",
+   1
+  ]
+ ],
+ "ArkLibTest/OracleReduction/GuardedBridges.lean": [
+  [
+   "example",
+   "",
+   14
+  ]
+ ],
+ "ArkLibTest/ProofSystem/Stir/ProximityGap.lean": [
+  [
+   "lemma",
+   "prob_hypothesis_one_iff",
+   1
+  ]
+ ]
+}
