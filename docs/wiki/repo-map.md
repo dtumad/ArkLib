@@ -1344,6 +1344,13 @@ home_page/            site assets and assembled website root
 - Before assuming a file is authoritative, check whether it is source or derived output. See
   [`generated-files.md`](generated-files.md).
 
+For a positive event in a simulated optional verifier, use
+`OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos` to obtain a possible output
+of the verifier before simulation. This keeps the handler state out of the protocol proof.
+For a reduction that records queries, `Reduction.runWithLog_discard_logs_eq_run` projects
+the result to the ordinary run, where `Reduction.support_run_pure_verifier` identifies
+the output of a deterministic verifier.
+
 ## Acceptance tests
 
 `ArkLibTest/` mirrors production module paths for compile-time examples and regression tests.

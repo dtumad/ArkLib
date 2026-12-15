@@ -8,6 +8,7 @@ module
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.QueryPhase.Execution
 public import ArkLib.ProofSystem.Binius.BinaryBasefold.Soundness.QueryPhaseSoundness
 public import ArkLib.OracleReduction.LogicStep
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Binary Basefold query-phase soundness
@@ -376,7 +377,6 @@ private theorem verifier_closed_success (γ : ℕ)
       (query_check_closed_success 𝔽q β γ oStmt tr stmt checked hchecked).2⟩
 
 -- StateT support reflection compares the projected materialized verifier run.
-set_option backward.isDefEq.respectTransparency false in
 /-- Successful query-verifier execution forces every logical proximity check.
 The conclusion includes the returned verdict and the materialized empty oracle family. -/
 theorem logicalProximityChecksSpec_of_mem_support_verifier_run
@@ -406,8 +406,7 @@ theorem logicalProximityChecksSpec_of_mem_support_verifier_run
         (OracleVerifier.toVerifier (Oₛₒ := fun i : Empty => nomatch i)
           (queryOracleVerifier 𝔽q β (ϑ := ϑ) γ_repetitions))).run := by
     apply support_simulateQ_run'_subset impl _ s
-    simpa only [OptionT.mem_support_iff, StateT.run'_eq, OptionT.run, OptionT.mk] using
-      h_mem_V_run_support
+    exact (OptionT.mem_support_iff _ _).mp h_mem_V_run_support
   have hlogical := verifier_closed_success 𝔽q β γ_repetitions
     oStmtIn tr stmtIn stmtOut oStmtOut hclosed
   exact ⟨hlogical.1, Subsingleton.elim _ _, hlogical.2⟩
@@ -467,34 +466,9 @@ noncomputable def queryKnowledgeStateFunction {σ : Type} (init : ProbComp σ)
     simp only [ne_eq, reduceCtorEq, not_false_eq_true, Matrix.cons_val_fin_one,
       Direction.not_V_to_P_eq_P_to_V] at hDir
   toFun_full := fun ⟨stmtIn, oStmtIn⟩ tr witOut probEvent_relOut_gt_0 => by
-    simp only [StateT.run'_eq, gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff,
-      Prod.exists] at probEvent_relOut_gt_0
-    rcases probEvent_relOut_gt_0 with ⟨stmtOut, oStmtOut, h_output_mem_V_run_support, h_relOut⟩
-    have h_output_mem_V_run_support' :
-        some (stmtOut, oStmtOut) ∈
-          support (do
-              let s ← init
-              Prod.fst <$>
-                (simulateQ impl
-                  (Verifier.run (stmtIn, oStmtIn) tr
-                    (OracleVerifier.toVerifier (Oₛₒ := fun i : Empty => nomatch i)
-                      (pSpec := pSpecQuery 𝔽q β γ_repetitions)
-                      (queryOracleVerifier 𝔽q β (ϑ := ϑ) γ_repetitions
-                        (h_ℓ_add_R_rate := h_ℓ_add_R_rate))))).run s) := by
-      exact h_output_mem_V_run_support
-    simp only [support_bind, Set.mem_iUnion, exists_prop] at h_output_mem_V_run_support'
-    rcases h_output_mem_V_run_support' with ⟨s, hs_init, h_output_mem_V_run_support_with_s⟩
-    -- Apply the main lemma connecting verifier support to logical proximity checks
-    have h_res := logicalProximityChecksSpec_of_mem_support_verifier_run
-      (impl := impl) (stmtIn := stmtIn) (oStmtIn := oStmtIn) (tr := tr)
-      (s := s) (stmtOut := stmtOut) (oStmtOut := oStmtOut)
-      (h_mem_V_run_support := by
-        rw [OptionT.mem_support_iff]
-        dsimp only [OptionT.mk, OptionT.run]
-        exact h_output_mem_V_run_support_with_s
-      )
-    -- The lemma gives us:
-    exact h_res.2.2
+    obtain ⟨⟨stmtOut, oStmtOut⟩, hx, -⟩ :=
+      OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos probEvent_relOut_gt_0
+    exact (verifier_closed_success 𝔽q β γ_repetitions oStmtIn tr stmtIn stmtOut oStmtOut hx).2
 
 open Classical in
 open scoped OracleSpec.PrimitiveQuery in

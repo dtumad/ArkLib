@@ -14,6 +14,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.SimSemantics.OptionT.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import ArkLib.OracleReduction.Security.RbrGame
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Toy problem oracle reduction (ABF26 Construction 6.2)
@@ -974,30 +975,15 @@ lemma oracleVerifier_simulateQ_eq_pure_ite
   congr 1
 
 omit [Fintype ι] [DecidableEq ι] [Fintype F] [Fintype A] in
-/-- **Soundness direction of the verifier-run support characterization** (converse companion
-of the completeness-side `oracleVerifier_verify_simulateQ_eq_pure`): if the simulated run of
-the
-oracle verifier (routed through `toVerifier` / `simOracle2`, then through an arbitrary
-empty-spec `impl`) on a **fixed** full transcript `tr` can succeed — `some _` lies in the run's
-support — then the decision predicate `Accepts` holds for that transcript's challenge
-`γ = tr 0`, prover message `g = tr 1`, and spot-check positions `xs = tr 2`.
-
-Proof: the empty-spec simulation can only shrink support
-(`support_simulateQ_run'_subset`), and after `toVerifier` routing the verifier body is the
-deterministic `pure (if accepts-conditions then some () else none)`
-(`oracleVerifier_verify_simulateQ_eq_pure_ite`), so a `some` in the support forces the condition. -/
-lemma accepts_of_mem_support_verifier_run
-    {σ : Type} (impl : QueryImpl []ₒ (StateT σ ProbComp)) (s₀ : σ)
+private lemma accepts_of_mem_support_verifier
     (encode : (Fin k → F) → (ι → A))
     (stmtIn : Statement (F := F) k × (∀ i, OracleStatement ι A i))
     (tr : FullTranscript (pSpec (ι := ι) (F := F) k t))
     {y : OutputStatement × (∀ i, OutputOracleStatement i)}
-    (hy : some y ∈ support ((simulateQ impl
-        (((oracleVerifier (k := k) (t := t) encode).toVerifier).run stmtIn tr)).run' s₀)) :
+    (hy' : some y ∈ support
+      (((oracleVerifier (k := k) (t := t) encode).toVerifier).run stmtIn tr).run) :
     Accepts (k := k) (t := t) encode stmtIn.1 stmtIn.2
       (tr ⟨0, by decide⟩) (tr ⟨1, by decide⟩) (tr ⟨2, by decide⟩) := by
-  -- Drop the `impl` simulation layer (an empty-spec impl can only shrink the support).
-  have hy' := support_simulateQ_run'_subset impl _ s₀ hy
   -- Peel the output-oracle assembly map introduced by `OracleVerifier.toVerifier`.
   let V := oracleVerifier (k := k) (t := t) encode
   let assemble := fun (stmtOut : OutputStatement) =>
@@ -1030,6 +1016,32 @@ lemma accepts_of_mem_support_verifier_run
       · exact absurd hresult (Option.some_ne_none a)
 
 omit [Fintype ι] [DecidableEq ι] [Fintype F] [Fintype A] in
+/-- **Soundness direction of the verifier-run support characterization** (converse companion
+of the completeness-side `oracleVerifier_verify_simulateQ_eq_pure`): if the simulated run of
+the
+oracle verifier (routed through `toVerifier` / `simOracle2`, then through an arbitrary
+empty-spec `impl`) on a **fixed** full transcript `tr` can succeed — `some _` lies in the run's
+support — then the decision predicate `Accepts` holds for that transcript's challenge
+`γ = tr 0`, prover message `g = tr 1`, and spot-check positions `xs = tr 2`.
+
+Proof: the empty-spec simulation can only shrink support
+(`support_simulateQ_run'_subset`), and after `toVerifier` routing the verifier body is the
+deterministic `pure (if accepts-conditions then some () else none)`
+(`oracleVerifier_verify_simulateQ_eq_pure_ite`), so a `some` in the support forces the condition. -/
+lemma accepts_of_mem_support_verifier_run
+    {σ : Type} (impl : QueryImpl []ₒ (StateT σ ProbComp)) (s₀ : σ)
+    (encode : (Fin k → F) → (ι → A))
+    (stmtIn : Statement (F := F) k × (∀ i, OracleStatement ι A i))
+    (tr : FullTranscript (pSpec (ι := ι) (F := F) k t))
+    {y : OutputStatement × (∀ i, OutputOracleStatement i)}
+    (hy : some y ∈ support ((simulateQ impl
+        (((oracleVerifier (k := k) (t := t) encode).toVerifier).run stmtIn tr)).run' s₀)) :
+    Accepts (k := k) (t := t) encode stmtIn.1 stmtIn.2
+      (tr ⟨0, by decide⟩) (tr ⟨1, by decide⟩) (tr ⟨2, by decide⟩) := by
+  exact accepts_of_mem_support_verifier (k := k) (t := t) encode stmtIn tr
+    (support_simulateQ_run'_subset impl _ s₀ hy)
+
+omit [Fintype ι] [DecidableEq ι] [Fintype F] [Fintype A] in
 /-- Round-by-round-framework wrapper for `accepts_of_mem_support_verifier_run`, consuming the
 exact hypothesis shape that `KnowledgeStateFunction.toFun_full`
 (`ArkLib/OracleReduction/Security/RoundByRound.lean`) provides for the C6.2 oracle verifier:
@@ -1052,11 +1064,8 @@ lemma accepts_of_probEvent_pos_verifier_run
             (← init))}[(stmtOut, witOut) ∈ relOut] > 0) :
     Accepts (k := k) (t := t) encode stmtIn.1 stmtIn.2
       (tr ⟨0, by decide⟩) (tr ⟨1, by decide⟩) (tr ⟨2, by decide⟩) := by
-  rw [gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff] at h
-  obtain ⟨stmtOut, hmem, -⟩ := h
-  obtain ⟨s₀, -, hmem⟩ := OptionT.mem_support_bind_mk init _ hmem
-  rw [OptionT.mem_support_iff] at hmem
-  exact accepts_of_mem_support_verifier_run (k := k) (t := t) impl s₀ encode stmtIn tr hmem
+  obtain ⟨_, hmem, -⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
+  exact accepts_of_mem_support_verifier (k := k) (t := t) encode stmtIn tr hmem
 
 /-! ### Remark 6.7 of [ABF26] — MCA, not just CA
 
