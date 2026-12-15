@@ -8,6 +8,7 @@ module
 public import ArkLib.OracleReduction.Execution
 public import ArkLib.Security.Game
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Security Definitions for (Oracle) Reductions
@@ -780,42 +781,21 @@ theorem Verifier.id_knowledgeSoundness {rel : Set (StmtIn × WitIn)} :
   -- (output pair valid): a contradiction.
   refine ⟨Extractor.Straightline.id, fun Aux stmtIn aux prover => ?_⟩
   simp only [ENNReal.coe_zero, le_zero_iff]
-  rw [OptionT.prEvent_mk_eq_zero_iff]
-  intro x hx
-  simp only [support_bind, Set.mem_iUnion] at hx
-  obtain ⟨s, _, hx⟩ := hx
-  simp only [Reduction.runWithLog, Verifier.run, Verifier.id, Extractor.Straightline.id,
-    OptionT.run_bind, OptionT.run_pure, Option.getM, Option.elimM,
-    simulateQ_bind, StateT.run'_bind', support_bind, Set.mem_iUnion] at hx
-  obtain ⟨⟨o, s'⟩, hi, hx2⟩ := hx
-  cases o with
-  | none =>
-    simp only [Option.elim, simulateQ_pure, StateT.run'_pure', support_pure,
-      Set.mem_singleton_iff] at hx2
-    exact (Option.some_ne_none x hx2).elim
-  | some x' =>
-    -- From `hx2`: `x = (stmtIn, some witOut, x'.1.2, witOut)`
-    simp only [Option.elim, simulateQ_pure, OptionT.run_pure, liftM_pure, pure_bind,
-      StateT.run'_pure', support_pure, Set.mem_singleton_iff] at hx2
-    -- From `hi`: the verifier is the identity, so `x'.1.2 = stmtIn`
-    rw [show (pure stmtIn : OptionT (OracleComp oSpec) StmtIn) =
-      (pure (some stmtIn) : OracleComp oSpec (Option StmtIn)) from rfl] at hi
-    simp only [Option.elim, simulateQ_pure, OptionT.run_pure, WriterT.run_pure, liftM_pure,
-      pure_bind, support_bind, Set.mem_iUnion, StateT.run_bind] at hi
-    obtain ⟨⟨o2, s2⟩, _, hi2⟩ := hi
-    cases o2 with
-    | none =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff, Prod.mk.injEq] at hi2
-      exact (Option.some_ne_none x' hi2.1).elim
-    | some pr =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff, Prod.mk.injEq, Option.some.injEq] at hi2
-      obtain ⟨rfl, -⟩ := hi2
-      simp only [Option.some.injEq] at hx2
-      subst hx2
-      rintro ⟨h1, h2⟩
-      exact h1 _ rfl h2
+  by_contra! hpos
+  obtain ⟨x, hx, hbad⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+    (pos_iff_ne_zero.mpr hpos)
+  rw [← OptionT.mem_support_iff] at hx
+  obtain ⟨z, hz, hx⟩ := MonadAttach.mem_support_bind.mp hx
+  have hrun : z.1 ∈ support ((Reduction.mk prover Verifier.id).run stmtIn aux) := by
+    rw [← Reduction.runWithLog_discard_logs_eq_run, support_map]
+    exact Set.mem_image_of_mem _ hz
+  have hout := Reduction.support_run_pure_verifier (Reduction.mk prover Verifier.id)
+    (fun stmt _ => stmt) (fun _ _ => rfl) stmtIn aux
+    ((OptionT.mem_support_iff _ _).mp hrun) (td := z.1.1.1) (prv := z.1.1.2) (vOut := z.1.2) rfl
+  simp only [Extractor.Straightline.id, OptionT.run_pure, liftM_pure, pure_bind,
+    support_pure, Set.mem_singleton_iff] at hx
+  subst x
+  exact hbad.1 _ rfl (hout ▸ hbad.2)
 
 /-- The identity / trivial reduction is perfectly complete. -/
 @[simp]

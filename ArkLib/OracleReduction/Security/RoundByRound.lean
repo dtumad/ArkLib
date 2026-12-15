@@ -7,6 +7,7 @@ module
 
 public import ArkLib.OracleReduction.Security.Basic
 public import ArkLib.OracleReduction.Security.RbrGame
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
   # Round-by-Round Security Definitions
@@ -698,20 +699,12 @@ def Verifier.StateFunction.id {lang : Set Statement} :
   toFun_empty := fun _ h => h
   toFun_next := fun i => Fin.elim0 i
   toFun_full := fun stmt tr h => by
-    simp only [Verifier.id, Verifier.run]
-    rw [OptionT.prEvent_mk_eq_zero_iff]
-    intro x hx
-    simp only [support_bind, Set.mem_iUnion] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    have key : (simulateQ impl (pure stmt : OptionT (OracleComp oSpec) Statement)).run' s =
-        pure (some stmt) := by
-      change (simulateQ impl (pure (some stmt) : OracleComp oSpec (Option Statement))).run' s = _
-      rw [simulateQ_pure]
-      change Prod.fst <$> (pure (some stmt) : StateT σ ProbComp _).run s = _
-      rw [StateT.run_pure]; simp [map_pure]
-    rw [key] at hx
-    simp only [support_pure, Set.mem_singleton_iff] at hx
-    cases hx; exact h
+    by_contra! hpos
+    obtain ⟨x, hx, hlang⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+      (pos_iff_ne_zero.mpr hpos)
+    change some x ∈ support (pure (some stmt) : OracleComp oSpec _) at hx
+    simp only [support_pure, Set.mem_singleton_iff, Option.some.injEq] at hx
+    exact h (hx ▸ hlang)
 
 /-- The identity / trivial verifier is perfectly round-by-round sound. -/
 @[simp]
@@ -738,21 +731,10 @@ def Verifier.KnowledgeStateFunction.id {rel : Set (Statement × Witness)} :
   toFun_empty := fun _ _ h => h
   toFun_next := fun i => Fin.elim0 i
   toFun_full := fun stmtIn tr witOut h => by
-    simp only [Verifier.id, Verifier.run] at h
-    rw [gt_iff_lt, OptionT.prEvent_mk_pos_iff] at h
-    obtain ⟨x, hx, hrel⟩ := h
-    simp only [support_bind, Set.mem_iUnion] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    have key : (simulateQ impl (pure stmtIn : OptionT (OracleComp oSpec) Statement)).run' s =
-        pure (some stmtIn) := by
-      change (simulateQ impl (pure (some stmtIn) : OracleComp oSpec (Option Statement))).run' s = _
-      rw [simulateQ_pure]
-      change Prod.fst <$> (pure (some stmtIn) : StateT σ ProbComp _).run s = _
-      rw [StateT.run_pure]; simp [map_pure]
-    rw [key] at hx
-    simp only [support_pure, Set.mem_singleton_iff] at hx
-    cases (Option.some.inj hx)
-    exact hrel
+    obtain ⟨x, hx, hrel⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
+    change some x ∈ support (pure (some stmtIn) : OracleComp oSpec _) at hx
+    simp only [support_pure, Set.mem_singleton_iff, Option.some.injEq] at hx
+    exact hx ▸ hrel
 
 /-- The identity / trivial verifier is perfectly round-by-round knowledge sound. -/
 @[simp]
