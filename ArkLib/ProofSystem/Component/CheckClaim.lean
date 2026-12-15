@@ -8,6 +8,7 @@ module
 public import ArkLib.OracleReduction.Security.RoundByRound
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.Composition
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.NoChallenge
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
   # Simple (Oracle) Reduction: Check if a predicate / claim on a statement is satisfied
@@ -116,32 +117,12 @@ def knowledgeStateFunction :
   toFun_empty := fun _ _ h => h
   toFun_next := fun i => Fin.elim0 i
   toFun_full := fun stmtIn tr _ h => by
-    -- Reduce the dependent-pattern goal to `pred stmtIn`.
     change pred stmtIn
+    obtain ⟨x, hx, _⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
     by_contra hpred
-    -- If `pred stmtIn` is false then `guard` fails and the OptionT computation always returns
-    -- `none`, so no probability event can be positive.
-    rw [gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff] at h
-    obtain ⟨x, hx, _⟩ := h
-    -- Reduce the failing verifier by unfolding the `guard` branch.
-    have hverify : (verifier oSpec Statement pred).run stmtIn tr =
-        (OptionT.mk (pure none) : OptionT (OracleComp oSpec) Statement) := by
-      simp only [Verifier.run, verifier]
-      change (do guard (pred stmtIn); return stmtIn :
-        OptionT (OracleComp oSpec) Statement) = _
-      simp [guard, hpred]
-      rfl
-    rw [hverify] at hx
-    -- Now `simulateQ impl (OptionT.mk (pure none))` has empty support.
-    simp only [support_bind, Set.mem_iUnion] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    rw [show ((OptionT.mk (pure none) : OptionT (OracleComp oSpec) Statement)) =
-        ((pure none : OracleComp oSpec (Option Statement)) : _) from rfl] at hx
-    rw [simulateQ_pure] at hx
-    change some x ∈ MonadAttach.support
-      (Prod.fst <$> (pure none : StateT σ ProbComp _).run s) at hx
-    rw [StateT.run_pure] at hx
-    simp [map_pure] at hx
+    simp only [Verifier.run, verifier, guard, ite_eq_right hpred, failure_bind] at hx
+    change some x ∈ support (pure none : OracleComp oSpec (Option Statement)) at hx
+    simp at hx
 
 /-- The `CheckClaim` reduction satisfies perfect round-by-round knowledge
 soundness. -/

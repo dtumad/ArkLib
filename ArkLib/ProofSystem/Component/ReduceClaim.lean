@@ -9,6 +9,7 @@ public import ArkLib.OracleReduction.Security.RoundByRound
 public import ArkLib.OracleReduction.Security.GuardedRoundByRound
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.Composition
 public import ArkLib.OracleReduction.Security.CoordinateWiseSpecialSoundness.NoChallenge
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
   # Simple (Oracle) Reduction: Locally / non-interactively reduce a claim
@@ -147,24 +148,9 @@ def knowledgeStateFunction (hRel : ∀ stmtIn witOut,
   toFun_empty := fun stmtIn witIn h => h
   toFun_next := fun m => Fin.elim0 m
   toFun_full := fun stmtIn _ witOut h => by
-    -- Verifier deterministically returns `mapStmt stmtIn`; from positive probability we extract
-    -- `(mapStmt stmtIn, witOut) ∈ relOut`, then invoke `hRel` to land in `relIn`.
-    simp only [Verifier.run, verifier] at h
-    rw [gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff] at h
-    obtain ⟨x, hx, hrel⟩ := h
-    simp only [support_bind, Set.mem_iUnion] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    have key : (simulateQ impl
-        (pure (mapStmt stmtIn) : OptionT (OracleComp oSpec) StmtOut)).run' s =
-        pure (some (mapStmt stmtIn)) := by
-      change (simulateQ impl
-        (pure (some (mapStmt stmtIn)) : OracleComp oSpec (Option StmtOut))).run' s = _
-      rw [simulateQ_pure]
-      change Prod.fst <$> (pure (some (mapStmt stmtIn)) : StateT σ ProbComp _).run s = _
-      rw [StateT.run_pure]; simp [map_pure]
-    rw [key] at hx
-    simp only [support_pure, Set.mem_singleton_iff] at hx
-    cases (Option.some.inj hx)
+    obtain ⟨x, hx, hrel⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
+    change some x ∈ support (pure (some (mapStmt stmtIn)) : OracleComp oSpec _) at hx
+    cases Option.some.inj (_root_.eq_of_mem_support_pure hx)
     exact hRel stmtIn witOut hrel
 
 /-- The `ReduceClaim` oracle reduction satisfies perfect round-by-round
@@ -329,24 +315,10 @@ def oracleKnowledgeStateFunction (hRel : ∀ stmtIn oStmtIn witOut,
   toFun_next := fun m => Fin.elim0 m
   toFun_full := fun ⟨stmtIn, oStmtIn⟩ _ witOut => by
     intro h
-    simp only [Verifier.run, oracleVerifier, OracleVerifier.toVerifier] at h
-    change ((stmtIn, oStmtIn), mapWitInv (stmtIn, oStmtIn) witOut) ∈ relIn
-    rw [gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff] at h
-    obtain ⟨x, hx, hrel⟩ := h
-    simp only [support_bind, Set.mem_iUnion] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    -- The oracle verifier deterministically returns the pair
-    -- `(mapStmt stmtIn, mapOStmt embedIdx hEq oStmtIn)`, so the simulated run is definitionally
-    -- `pure (some ...)` and positive probability forces `x` to equal that pair.
-    have hxc : some x ∈ support ((simulateQ impl
-        (pure (some (mapStmt stmtIn, mapOStmt embedIdx hEq oStmtIn)) :
-          OracleComp oSpec (Option (StmtOut × (∀ i, OStmtOut i))))).run' s) := hx
-    rw [simulateQ_pure] at hxc
-    change some x ∈ support (Prod.fst <$> (pure
-      (some (mapStmt stmtIn, mapOStmt embedIdx hEq oStmtIn)) : StateT σ ProbComp _).run s) at hxc
-    rw [StateT.run_pure] at hxc
-    simp only [map_pure, support_pure, Set.mem_singleton_iff] at hxc
-    cases (Option.some.inj hxc)
+    obtain ⟨x, hx, hrel⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
+    change some x ∈ support (pure (some (mapStmt stmtIn, mapOStmt embedIdx hEq oStmtIn)) :
+      OracleComp oSpec _) at hx
+    cases Option.some.inj (_root_.eq_of_mem_support_pure hx)
     exact hRel stmtIn oStmtIn witOut hrel
 
 /-- The `ReduceClaim` oracle verifier is round-by-round knowledge sound at the extractor

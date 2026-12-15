@@ -7,6 +7,7 @@ module
 
 public import ArkLib.OracleReduction.LiftContext.OracleReduction
 public import ArkLib.OracleReduction.Security.Guarded
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Simple Oracle Reduction: Random Query
@@ -164,17 +165,10 @@ def knowledgeStateFunction :
   toFun_next | 0 => fun hDir _ _ _ => by simp at hDir
   toFun_full := fun stmt tr wit => by
     intro h
-    rw [gt_iff_lt, OracleComp.OptionT.prEvent_mk_pos_iff] at h
-    obtain ⟨x, hx, hRel⟩ := h
-    simp only [Verifier.run, OracleVerifier.toVerifier,
-      support_bind, Set.mem_iUnion] at hx
-    rw [oracleVerifier_materializeOutput] at hx
-    simp only [oracleVerifier] at hx
-    obtain ⟨s, _, hx⟩ := hx
-    erw [simulateQ_pure] at hx
-    simp only [StateT.run'_eq, StateT.run_pure, map_pure, support_pure,
-      Set.mem_singleton_iff, Option.map_some, Option.some.injEq] at hx
-    subst x
+    obtain ⟨x, hx, hRel⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h
+    change some x ∈ support (pure (some (((tr ⟨0, by decide⟩ : Query M), stmt.1), stmt.2)) :
+      OracleComp oSpec _) at hx
+    cases Option.some.inj (_root_.eq_of_mem_support_pure hx)
     exact hRel
 
 /-- Fixed-prefix knowledge soundness for the named extractor and knowledge state, with error `ε`
