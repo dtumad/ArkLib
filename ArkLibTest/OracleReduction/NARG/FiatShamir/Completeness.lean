@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 import ArkLib.OracleReduction.NARG.FiatShamir.Canonical.Completeness
-import VCVio.ProgramLogic.Tactics
+import VCVio.ProgramLogic.Tactics.Unary.Evaluation
 
 /-!
 # Fixed default challenges do not preserve completeness error
@@ -81,7 +81,7 @@ theorem interactive_complete :
   erw [hr]
   simp only [OptionT.prEvent_mk, map_bind, map_pure, Option.elim_map,
     Set.mem_univ, and_self, Function.comp_def]
-  pvcgen
+  simp [wp_eval, pvcgen_finish]
 
 /-- The conclusion of the old fixed-default completeness claim is false. -/
 theorem fixed_default_not_complete :
