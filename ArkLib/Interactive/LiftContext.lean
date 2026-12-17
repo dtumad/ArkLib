@@ -8,6 +8,7 @@ module
 public import ArkLib.Interactive.Security.RoundByRound.Soundness
 public import ArkLib.Interactive.Security.RoundByRound.KnowledgeSoundness
 public import ArkLib.Interactive.Security.Completeness
+import VCVio.ProgramLogic.Tactics.Unary.Evaluation
 
 /-!
 # Lifting reductions into a larger context
@@ -166,11 +167,7 @@ theorem Verifier.liftContext_run {ι : Type} {ambient : OracleSpec.{0, 0} ι}
       (fun obs => ⟨obs.1, obs.2.1, obs.2.2.map (lens.lift stmt obs.1.path)⟩) <$>
         V.run (lens.proj stmt) p := by
   simp only [Verifier.run, Verifier.liftContext, map_eq_bind_pure_comp, bind_assoc]
-  refine bind_congr fun r => ?_
-  obtain ⟨tr, out, ⟨⟩⟩ := r
-  simp only [OptionT.run_bind, Option.elimM, liftComp_bind, bind_assoc]
-  refine bind_congr fun o => ?_
-  cases o <;> simp
+  simp [wp_eval]
 
 /-! ### Compatibility -/
 
