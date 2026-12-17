@@ -51,17 +51,7 @@ theorem run_eq_runOption (init : ProbComp σ) (impl : QueryImpl spec (StateT σ 
         let v ← verify a
         return readout a v : OptionT (OracleComp spec) O).run).run' (← init)) := by
   unfold run
-  congr 1
-  funext st
-  congr 1
-  congr 1
-  simp only [OptionT.run_bind, OptionT.run_monadLift,
-    Option.elimM, bind_map_left, Option.elim_some, OptionT.run_pure]
-  congr 1
-  funext a
-  congr 1
-  funext out
-  cases out <;> rfl
+  simp
 
 /-- Run the extractor in the final shared state with explicitly supplied oracle permissions.
 Retain failure as an optional witness in the outcome. -/

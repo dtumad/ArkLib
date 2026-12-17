@@ -1231,12 +1231,7 @@ theorem SRProver.toReduction_ofReduction {Statement Salt : Type} {n : ℕ}
     (SRProver.ofReduction P).toReduction = P := by
   unfold Prover.StateRestoration.KnowledgeSoundness at P
   simp only [SRProver.toReduction, SRProver.ofReduction, Functor.map_map]
-  have h : (fun result : (Statement × Salt) × pSpec.Messages × Unit =>
-      (result.1, result.2.1, ())) = id := by
-    funext ⟨x, messages, u⟩
-    cases u
-    rfl
-  rw [h, id_map]
+  simp
 
 /-- Adapt the ordinary extractor to the general reduction interface. Pass it the statement,
 salt, transcript, and SR move-response log, discarding the empty ambient logs and dummy witness. -/

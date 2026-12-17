@@ -401,10 +401,7 @@ theorem simulateQ_add_add_liftComp_right {m : Type → Type} [Monad m] [LawfulMo
     simulateQ (hc + (ha + hb)) (liftComp p (c + (a + b))) = simulateQ ha p := by
   rw [liftComp_def]
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  intro q
-  change simulateQ _ (liftM ((c + (a + b)).query (.inr (.inl q)))) = _
-  rw [simulateQ_spec_query]
-  rfl
+  simp
 
 end OracleComp
 
