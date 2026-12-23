@@ -1233,6 +1233,7 @@ public import ArkLib.ProofSystem.Fri.Soundness
 public import ArkLib.ProofSystem.Fri.Spec.AdaptiveSoundness
 public import ArkLib.ProofSystem.Fri.Spec.BadEvents
 public import ArkLib.ProofSystem.Fri.Spec.Completeness
+public import ArkLib.ProofSystem.Fri.Spec.DistinctQueries
 public import ArkLib.ProofSystem.Fri.Spec.Execution
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Access
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.BlockArrays
