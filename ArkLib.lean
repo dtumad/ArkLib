@@ -867,6 +867,7 @@ public import ArkLib.Interactive.Choreo.Knowledge
 public import ArkLib.Interactive.Choreo.KnowledgeBadEvents
 public import ArkLib.Interactive.Choreo.KnowledgeToPlain
 public import ArkLib.Interactive.Choreo.Lift
+public import ArkLib.Interactive.Choreo.LoopExtraction
 public import ArkLib.Interactive.Choreo.MeasuredFiatShamir
 public import ArkLib.Interactive.Choreo.MeasuredKnowledge
 public import ArkLib.Interactive.Choreo.Moves
@@ -1059,6 +1060,7 @@ public import ArkLib.Interactive.Security.Composition.RoundByRoundKnowledge
 public import ArkLib.Interactive.Security.Composition.RoundByRoundSoundness
 public import ArkLib.Interactive.Security.Composition.Soundness
 public import ArkLib.Interactive.Security.Extractor
+public import ArkLib.Interactive.Security.ExtractorAccess
 public import ArkLib.Interactive.Security.ExtractorToPlain
 public import ArkLib.Interactive.Security.FreshChallenges
 public import ArkLib.Interactive.Security.Implications.BadEvents
@@ -1102,6 +1104,7 @@ public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.BadKey
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Charge
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Trace
 public import ArkLib.Interactive.Security.StateRestoration.Salt
+public import ArkLib.Interactive.Security.UniformKnowledgeSoundness
 public import ArkLib.Interactive.Security.ZeroKnowledge
 public import ArkLib.Interactive.Signature
 public import ArkLib.Interactive.StageChain
@@ -1322,6 +1325,8 @@ public import ArkLib.ProofSystem.Fri.Completeness
 public import ArkLib.ProofSystem.Fri.ErrorBounds
 public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
+public import ArkLib.ProofSystem.Fri.ExtractionHistory
+public import ArkLib.ProofSystem.Fri.ExtractionReads
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge
@@ -1377,6 +1382,7 @@ public import ArkLib.ProofSystem.Fri.Spec.SingleRound
 public import ArkLib.ProofSystem.Fri.Spec.Soundness
 public import ArkLib.ProofSystem.Fri.Spec.Transcript
 public import ArkLib.ProofSystem.Fri.Spec.VerifierExecution
+public import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 public import ArkLib.ProofSystem.Plonk.Accumulator.Basic
 public import ArkLib.ProofSystem.Plonk.Accumulator.Computable
 public import ArkLib.ProofSystem.Plonk.Accumulator.Residual

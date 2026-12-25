@@ -169,7 +169,7 @@ complete-execution work below; see the roadmap.
 `knowledgeSoundnessWithResources` in `ArkLib/OracleReduction/Security/Resources.lean` packages
 the existing game for a named `E` with a named `MeasuredProgram` `P` and budget `B : Kind → ℕ`.
 The program contains its view, instructions, deterministic answers and charges; these are not
-separate arguments to the security contract. Public count contracts require `[Finite Kind]`.
+separate arguments to the security contract.
 For an uncharged `view` from the extractor's inputs `x` to the program's view `v`, the current
 obligations are schematically
 
@@ -211,10 +211,10 @@ operation-count bounds. To derive a size-based efficiency claim, specify the inp
 and budget envelope independently of the program's measured cost and prove the required growth
 bound; an input index alone supplies neither.
 
-Public operation-count security contracts require `[Finite Kind]` and fix `Kind → ℕ` with
-pointwise ordinary addition and order. They bound each coordinate; a scalar total or price is a
-separate derived step. Scalar counts can use `Unit → ℕ`. Empty `Kind` records no resources, and
-zero charges still record no work. Generic measured stages and VCVio's weighted algebra allow
+Operation-count security contracts use `Kind → ℕ` with pointwise ordinary addition and order.
+They bound each coordinate. Deriving a scalar total or price takes a separate step.
+Scalar counts can use `Unit → ℕ`. An empty `Kind` or a zero price list records no work.
+Generic measured stages and VCVio's weighted algebra allow
 other additive valuations, including signed, maximum or saturating models; those are not raw
 operation counts.
 
@@ -263,6 +263,7 @@ merely because the security game mentions it.
 | Native measured stages and `programAlong` | see the note below the table | see there |
 | Former state-restoration resource theorem | historical; see the contract below | see there |
 | Native `nonAdaptiveKnowledgeSoundnessWithResources` from round-by-round knowledge | The classical probability theorem for the named straight-line extractor, the identity between the extractor and the run of the decoder program followed by `programAlong`, and the decoding budget plus the stage bounds along the transcript | The native stage exclusions, the output decoder `D` of the game and the verifier's run |
+| Native `nonAdaptiveKnowledgeSoundnessWithUniformResources` | The same game theorem plus one fixed program that realizes the extractor and meets one budget across all inputs | Implementing read operations, the output decoder and the verifier run |
 | Native `srKnowledgeSoundnessWithResources` from round-by-round knowledge | The state-restoration probability theorem at every query budget for `F.srExtractor decode`, the identity between it and the run of `srProgram`, and the decoding bound plus the stage bounds along the path, uniformly over the path | The native stage exclusions, the payload reader, `readWitness`, the completion of the view and the game's run |
 | Native Fiat–Shamir `knowledgeSoundnessWithResources` from round-by-round knowledge | The NARG probability theorem at every query budget for `E.toNARG`, the identity between it and the run of `FiatShamir.extractorProgram`, and `k • readCost` for the challenge reads plus the state-restoration budget | The native stage exclusions, the decoder `D`, the search for each log entry and the game's run |
 
@@ -281,6 +282,34 @@ claims still require evidence at those layers.
 FRI's theorem in `ArkLib/ProofSystem/Fri/Spec/MeasuredKnowledgeSoundness.lean` combines the named
 extractor's knowledge game with concrete operation counts under the boundary above. This result
 is independent of the proposed execution backend and family-level claims.
+
+### A fixed program at fixed protocol parameters
+
+The native [uniform contract](../../ArkLib/Interactive/Security/UniformKnowledgeSoundness.lean)
+fixes the access interface, program and budget before the statement, transcript and output
+witness are available. A plain extractor can also read both query logs. The contract requires
+agreement with the named game extractor on every such input, including rejected transcripts.
+
+An [access interface](../../ArkLib/Interactive/Security/ExtractorAccess.lean) determines the
+operations, their answer types, the handler and the price list. Only the handler receives the
+input. A free operation must return the same answer on all inputs. The program is a PolyFun
+`FreeM` tree. Each branch can depend on previous answers. `Access.CostAtMost` bounds the
+`Path.charge` of every branch, including paths through inconsistent replies.
+`Access.run_eq_of_agree` says that any two inputs agreeing on every individually affordable
+operation give the same result. At budget zero the result is constant.
+
+`Access.postprocess` lets a fixed program pass its result to an existing `MeasuredProgram`.
+The local program sees only that result. Its budget adds to the read budget. For an oracle
+verifier, `.toMeasured` specializes the combined program to the statement and transcript,
+recovering the measured contract at the same error and budget. The plain version of this
+bridge requires log independence. [An extractor that tests whether a log is
+empty](../../ArkLibTest/Interactive/Security/UniformKnowledgeSoundness.lean) shows why.
+
+The interface determines the information content of a read. A single request returning the
+witness could cost one in a poorly chosen interface. Review the requests and their answers
+together. Uniformity here is across inputs at fixed parameters. E3 still needs a uniform
+implementation across parameters, representation sizes and a cost for the work between
+requests.
 
 ### State-restoration resource contract
 
@@ -486,6 +515,11 @@ program. Output equality leaves copying, allocation, indexing and control costs 
 audits concern the named definitions, with no whole-library machine-time or performance claim.
 
 ## FRI integration
+
+The [native fixed program](../../ArkLib/ProofSystem/Fri/UniformKnowledgeSoundness.lean)
+charges reads of one guard bit and individual field elements before running the measured
+arithmetic extractor. The [FRI design](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)
+gives the read budget and the comparison with statement-indexed programs.
 
 Preserve [`knowledge_soundness_with`](../../ArkLib/ProofSystem/Fri/Spec/KnowledgeSoundness.lean)
 and its named `Extractor.extract`. The

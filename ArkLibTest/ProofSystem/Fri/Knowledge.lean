@@ -10,6 +10,7 @@ import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -56,6 +57,11 @@ eight-point coset `3 * ⟨2⟩`, with two binary folds, final degree bound `1`, 
    with no instruction. `fri_nonAdaptiveKnowledgeSoundnessWithResources_le` instantiates on the
    fixture at the parameters of item 7, with the closed-form error. The new statements depend
    only on the standard axioms.
+10. A single program reads the statement and transcript through charged requests. It copies the
+   initial and folded words at their 8 and 4 domain points and preserves the arithmetic charges.
+   A failed guard costs one read. The fixed program also meets the original measured contract.
+
+The fixed-program tests were produced with Codex.
 -/
 
 /--
@@ -161,6 +167,13 @@ info: 'Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le
+
+/--
+info: 'Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources
 
 namespace Fri.KnowledgeTest
 
@@ -430,6 +443,37 @@ private def straightLine (v : ZMod 17 → ZMod 17)
   let P := straightLine (word₀ 0) (friTranscript (finalWords 1) CPolynomial.X ![0, 5])
   (P.run () == some 0, costKinds.all fun kind => runCharge P () kind = 0)
 
+/-! ### One program across the statement and transcript -/
+
+/-- The result and path charges of the fixed program with two queries. -/
+private def fixedRun (v : ZMod 17 → ZMod 17) (q : CPolynomial (ZMod 17)) :
+    Option (CPolynomial (ZMod 17)) × Extraction.Cost :=
+  let A := Extraction.interface domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
+  let code := Extraction.program domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
+  let x := Extractor.OracleInput.mk (protocol := friProtocolSpec (ZMod 17) 3 1 2)
+    (WitOut := fun _ => Unit) (friInput v) (friTranscript (finalWords 1) q ![0, 5]) ()
+  (A.run code x, PFunctor.FreeM.Path.charge A.cost code
+    (PFunctor.FreeM.Path.ofHandler (A.answer x) code))
+
+private def readCounts (cost : Extraction.Cost) : List ℕ :=
+  [.guard, .coefficient, .challenge, .word].map fun kind => cost (.inl kind)
+
+-- Copy 8 initial cells and 4 folded cells, even on the noisy word. The arithmetic charges
+-- must still coincide with those of the original extractor on the uncopied inputs.
+/-- info: [(true, [1, 1, 2, 12], true), (true, [1, 1, 2, 12], true)] -/
+#guard_msgs in
+#eval [finalWords, changedAt [1]].map fun w =>
+  let (p, cost) := fixedRun (w 0) finalStmt.2
+  (p == some p₀, readCounts cost, costKinds.all fun j => cost (.inr j) = (extractRun w).2 j)
+
+-- Reject an oversized final polynomial after a single guard read. Charging zero here would
+-- let a free choice of program inspect the transcript.
+/-- info: (true, [1, 0, 0, 0], true) -/
+#guard_msgs in
+#eval
+  let (p, cost) := fixedRun (word₀ 0) CPolynomial.X
+  (p == some 0, readCounts cost, costKinds.all fun j => cost (.inr j) = 0)
+
 /-! ### Knowledge soundness on the fixture -/
 
 /-- Uniform challenges in `ZMod 17 = Fin 17`. -/
@@ -581,6 +625,25 @@ example {ProverOut WitOut : OracleTranscript (friProtocolSpec (ZMod 17) 3 1 8) �
       (fun _ _ => extractCostBound 3 schedule 1 1) :=
   fri_nonAdaptiveKnowledgeSoundnessWithResources_le domain schedule scheduleFits 1 8 (1 / 8)
     (5 / 16) Set.univ D
+
+-- The fixed program has the same error on the eight-query fixture. Its specialization
+-- charges the newly measured reads at every statement and transcript.
+example {ProverOut WitOut : OracleTranscript (friProtocolSpec (ZMod 17) 3 1 8) → Type}
+    (D : Extractor.OutputDecoder (roles := oracleRoles) (ProverOut := ProverOut)
+      (WitOut := WitOut) (OracleVerifier.Output (FinalStatement (ZMod 17) 1)
+        (historySlot (ZMod 17) 1).bundle) Unit) :
+    OracleVerifier.nonAdaptiveKnowledgeSoundnessWithResources
+      (Choreo.oracleVerifier (fri domain schedule scheduleFits 1 8))
+      (.ofStateless ⟨uniformDraw (friProtocolSpec (ZMod 17) 3 1 8)⟩)
+      {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ D
+      (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16))
+      (∑ j, (foldingError (ω := domain) schedule 1 (1 / 8) j : ℝ≥0∞) +
+        ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 8)
+      ((Extraction.interface domain schedule scheduleFits 1 WitOut).oracleProgram
+        (Extraction.program domain schedule scheduleFits 1 WitOut))
+      (fun _ _ => Extraction.budget 3 schedule 1) :=
+  (fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule scheduleFits 1 8
+    (1 / 8) (5 / 16) Set.univ D).toMeasured
 
 open PFunctor FreeM in
 /-- **An error below one.** With `θ = 1 / 8`, `δ = 5 / 16` and `l = 8` queries, the errors
