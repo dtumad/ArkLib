@@ -1059,6 +1059,7 @@ public import ArkLib.Interactive.Security.Composition.RoundByRoundKnowledge
 public import ArkLib.Interactive.Security.Composition.RoundByRoundSoundness
 public import ArkLib.Interactive.Security.Composition.Soundness
 public import ArkLib.Interactive.Security.Extractor
+public import ArkLib.Interactive.Security.ExtractorAccess
 public import ArkLib.Interactive.Security.ExtractorToPlain
 public import ArkLib.Interactive.Security.FreshChallenges
 public import ArkLib.Interactive.Security.Implications.BadEvents
@@ -1102,6 +1103,7 @@ public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.BadKey
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Charge
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Trace
 public import ArkLib.Interactive.Security.StateRestoration.Salt
+public import ArkLib.Interactive.Security.UniformKnowledgeSoundness
 public import ArkLib.Interactive.Security.ZeroKnowledge
 public import ArkLib.Interactive.Signature
 public import ArkLib.Interactive.StageChain
