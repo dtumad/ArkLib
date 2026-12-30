@@ -779,6 +779,17 @@ theorem exists_accepting_forall_mem_positions {F : Type} [Field F] [DecidableEq 
 variable {F : Type} [Field F] [DecidableEq F] {n k l : ℕ} (ω : SmoothCosetFftDomain n F)
   (s : Fin (k + 1) → ℕ+) (hs : ∑ j, (s j : ℕ) ≤ n) (d : ℕ+)
 
+private theorem readBudget_le_of_visits {WitOut : OracleTranscript (friProtocolSpec F n k l) → Type}
+    {code : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F))}
+    (x : RunInput F n k l WitOut)
+    (visits : ∀ r : Request n s d, Sum.inl r ∈ Path.positions code
+      (Path.ofHandler ((interface ω s hs d WitOut).answer x) code)) :
+    readBudget n s d ≤ ((interface ω s hs d WitOut).runWithCost code x).2 := by
+  rw [Extractor.Access.runWithCost_eq, ← sum_readCost]
+  let : Fintype (access ω s d WitOut).ops.A := inferInstanceAs (Fintype (Request n s d))
+  exact (access ω s d WitOut).sum_le_charge_of_visits (compute ω s hs d)
+    (interface ω s hs d WitOut).cost visits
+
 /-- One accepting run pays at least the entire read budget in its recorded charge. -/
 theorem exists_accepting_readBudget_le {WitOut : OracleTranscript (friProtocolSpec F n k l) → Type}
     (inh : ∀ tr, Nonempty (WitOut tr))
@@ -789,11 +800,7 @@ theorem exists_accepting_readBudget_le {WitOut : OracleTranscript (friProtocolSp
       (oracleVerifier (fri ω s hs d l)).validAcceptance x.stmt x.tr Set.univ ∧
       readBudget n s d ≤ ((interface ω s hs d WitOut).runWithCost code x).2 := by
   obtain ⟨x, acc, _, _, visits⟩ := exists_accepting_forall_mem_positions ω s hs d inh h
-  refine ⟨x, acc, ?_⟩
-  rw [Extractor.Access.runWithCost_eq, ← sum_readCost]
-  let : Fintype (access ω s d WitOut).ops.A := inferInstanceAs (Fintype (Request n s d))
-  exact (access ω s d WitOut).sum_le_charge_of_visits (compute ω s hs d)
-    (interface ω s hs d WitOut).cost visits
+  exact ⟨x, acc, readBudget_le_of_visits ω s hs d x visits⟩
 
 /-- Any nonnegative price per address gives a bound on the program's input reads. -/
 theorem price_program_le
@@ -887,47 +894,55 @@ theorem knowledgeSoundnessWithReadBudget_iff (θ δ : ℝ)
     refine ⟨program ω s hs d, (h.toMeasured.mapCost φ monoφ).mono le_rfl (fun _ _ => ?_)⟩
     rwa [budget, map_add, free, add_zero]
 
-/-- An expensive run can occur in the extraction game. Assume that the prover can
-supply a terminal value for each possible decision and the reader decodes these values
-on every acceptance. For each correct implementation, sending the messages of a fixed
-transcript gives a positive probability of acceptance and of returning the program's
-result at the indicated input. Its recorded charge covers all four read counts.
+/-- The extraction game can return a nonzero polynomial on an input where the program
+reads every address. As in the deterministic lower bound, each transcript must admit a
+decoded witness. For each candidate decision, supply terminal values on every transcript.
+The reader only has to decode them when the verifier actually returns that decision.
+
+For each correct implementation, a prover that sends the messages of one fixed transcript
+has positive probability of acceptance and of matching the program's result on this input.
 
 The input and prover may depend on the code. The game does not record costs. The
 charge is that of running the code on the very input passed to the extractor. -/
 theorem exists_prEvent_readBudget_le [SampleableType F] {θ δ : ℝ}
     {ProverOut WitOut : OracleTranscript (friProtocolSpec F n k l) → Type}
+    (inh : ∀ tr, Nonempty (WitOut tr))
     (out : OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle →
       ∀ tr, ProverOut tr)
     (reader : Extractor.OutputReader (roles := oracleRoles) (ProverOut := ProverOut)
       (WitOut := WitOut) (StmtOut := OracleVerifier.Output (FinalStatement F k)
         (historySlot F k).bundle))
-    (decodes : ∀ tr y, (reader ⟨tr, out y tr, some y⟩ y rfl).isSome)
+    (decodes : ∀ stmt tr y, (oracleVerifier (fri ω s hs d l)).decisionOn stmt tr = some y →
+      (reader ⟨tr, out y tr, some y⟩ y rfl).isSome)
     {code : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F))}
     (h : (friStraightLineExtractor ω s hs d l θ δ).UniformlyRealizedBy
       (interface ω s hs d WitOut) code) :
-    ∃ x : RunInput F n k l WitOut, ∃ y,
+    ∃ x : RunInput F n k l WitOut, ∃ y, ∃ p : CPolynomial F,
       reader ⟨x.tr, out y x.tr, some y⟩ y rfl = some x.out ∧
+      p ≠ 0 ∧ ((interface ω s hs d WitOut).runWithCost code x).1 = some p ∧
+      (∀ r : Request n s d, Sum.inl r ∈ Path.positions code
+        (Path.ofHandler ((interface ω s hs d WitOut).answer x) code)) ∧
       readBudget n s d ≤ ((interface ω s hs d WitOut).runWithCost code x).2 ∧
       0 < Pr{let z ←
         ((StatefulOracle.ofStateless ⟨uniformDraw (friProtocolSpec F n k l)⟩).experiment
         ((oracleVerifier (fri ω s hs d l)).extractionGame reader
           (friStraightLineExtractor ω s hs d l θ δ) x.stmt
           (OracleProverStrategy.ofTranscript _ x.tr (out y))))}[
-          z = (⟨x.tr, out y x.tr, some y⟩,
-            ((interface ω s hs d WitOut).runWithCost code x).1)] := by
-  have inh (t) : Nonempty (WitOut t) := by
-    obtain ⟨w, _⟩ := Option.isSome_iff_exists.mp (decodes t ((fun _ => 0, 0), fun _ _ => 0))
-    exact ⟨w⟩
-  obtain ⟨⟨stmt, tr, _⟩, ⟨y, accepted, _⟩, paid⟩ := exists_accepting_readBudget_le ω s hs d inh h
-  obtain ⟨w, read⟩ := Option.isSome_iff_exists.mp (decodes tr y)
-  refine ⟨⟨stmt, tr, w⟩, y, read, paid, (prEvent_pos_iff _ _).mpr ⟨_, ?_, rfl⟩⟩
-  have run := (oracleVerifier (fri ω s hs d l)).mem_support_run_ofTranscript stmt tr (out y)
+          z = (⟨x.tr, out y x.tr, some y⟩, some p)] := by
+  obtain ⟨⟨stmt, tr, _⟩, ⟨y, accepted, _⟩, _, nz, visits⟩ :=
+    exists_accepting_forall_mem_positions ω s hs d inh h
   change (oracleVerifier (fri ω s hs d l)).decisionOn stmt tr = some y at accepted
+  obtain ⟨w, read⟩ := Option.isSome_iff_exists.mp (decodes stmt tr y accepted)
+  let x : RunInput F n k l WitOut := ⟨stmt, tr, w⟩
+  refine ⟨x, y, _, read, nz, ?_, visits, readBudget_le_of_visits ω s hs d x visits,
+    (prEvent_pos_iff _ _).mpr ⟨_, ?_, rfl⟩⟩
+  · rw [Extractor.Access.runWithCost_eq]
+    exact (uniformlyRealizedBy_iff_run_history inh).mp h (extractionHistory s stmt tr)
+  have run := (oracleVerifier (fri ω s hs d l)).mem_support_run_ofTranscript stmt tr (out y)
   rw [support_experiment_uniformDraw, accepted] at run
   rw [support_experiment_uniformDraw, OracleVerifier.extractionGame, mem_support_bind_iff]
   refine ⟨_, run, ?_⟩
-  simp only [read, Option.elim_some, h stmt tr w, liftComp_pure,
-    LawfulApplicative.map_pure, mem_support_pure_iff, Extractor.Access.runWithCost_eq]
+  simp only [x, read, Option.elim_some, friStraightLineExtractor_run, liftComp_pure,
+    LawfulApplicative.map_pure, mem_support_pure_iff]
 
 end Fri.Extraction

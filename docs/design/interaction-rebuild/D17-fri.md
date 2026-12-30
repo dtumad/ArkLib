@@ -1012,11 +1012,14 @@ at fixed width. No lower bound on compression or on other extractors follows.
 The accepting input can arise in the experiment. A prover sends the public and oracle
 messages in order from that transcript. At a challenge node it can still send the same
 later messages no matter which challenge it receives. Uniform draws give positive
-probability to the required sequence. For a terminal output that the reader decodes on
-every acceptance, `Extraction.exists_prEvent_readBudget_le` gives positive probability
-of the program's result, its input transcript and an accepting decision together.
-`Fri.KnowledgeTest.fixed_read_bits_reachable` uses the prover's own claim as the
-accepted statement. The recorded price on such an input is at least 76 bits.
+probability to the required sequence. Each transcript must admit a decoded witness.
+For each proposed decision supply terminal values that the reader can decode whenever
+the verifier returns that decision. No decoding hypothesis concerns impossible decisions.
+`Extraction.exists_prEvent_readBudget_le` gives positive probability of acceptance
+and a nonzero polynomial on an input where the program visits every address.
+`Fri.KnowledgeTest.fixed_read_bits_reachable` includes those visits and agreement on
+the polynomial in the event. The accepted statement is the prover's own claim.
+The recorded price on that run is at least 76 bits.
 
 The statement and prover can depend on the implementation. This argument gives no
 numerical lower bound on the probability of the expensive run or the expected price.

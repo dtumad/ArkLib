@@ -1293,9 +1293,9 @@ theorem fixed_read_bits_iff (B : ℕ) :
 
 #print axioms fixed_read_bits_iff
 
-/-- Under the same decoder and uniform draws, the verifier can accept the prover's
-actual claim on an input where the extractor pays at least 76 bits. The event includes
-agreement with the value returned by the implementation. -/
+/-- With positive probability the verifier accepts the prover's claim, the game and the
+implementation return the same nonzero polynomial, and the program reads every address.
+At these prices those requests cost at least 76 bits. -/
 theorem fixed_read_bits_reachable
     {code : FreeM cells.ops (Option (CPolynomial (ZMod 17)))}
     (h : (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)
@@ -1308,12 +1308,17 @@ theorem fixed_read_bits_reachable
           (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16))
           stmt prover))}[
         let result := cells.runWithCost code ⟨stmt, z.1.1, ()⟩
-        z.1.2.2 = some z.1.2.1 ∧ result.1 = z.2 ∧ 76 ≤ width result.2] := by
-  obtain ⟨x, y, _, paid, pos⟩ := exists_prEvent_readBudget_le domain schedule scheduleFits 1
-    (fun y _ => y) unitDecoder.reader (fun _ _ => rfl) h
+        z.1.2.2 = some z.1.2.1 ∧ result.1 = z.2 ∧ (∃ p, p ≠ 0 ∧ z.2 = some p) ∧
+        (∀ r : Request 3 schedule 1, Sum.inl r ∈ Path.positions code
+          (Path.ofHandler (cells.answer ⟨stmt, z.1.1, ()⟩) code)) ∧
+        76 ≤ width result.2] := by
+  obtain ⟨x, y, p, _, nz, same, visits, paid, pos⟩ :=
+    exists_prEvent_readBudget_le domain schedule scheduleFits 1 (fun _ => inferInstance)
+      (fun y _ => y) unitDecoder.reader (fun _ _ _ _ => rfl) h
   refine ⟨x.stmt, OracleProverStrategy.ofTranscript _ x.tr (fun _ => y), ?_⟩
   obtain ⟨z, hz, rfl⟩ := (prEvent_pos_iff _ _).mp pos
-  exact (prEvent_pos_iff _ _).mpr ⟨_, hz, rfl, rfl, width_reads ▸ width_mono paid⟩
+  exact (prEvent_pos_iff _ _).mpr
+    ⟨_, hz, rfl, same, ⟨p, nz, rfl⟩, visits, width_reads ▸ width_mono paid⟩
 
 #print axioms fixed_read_bits_reachable
 
