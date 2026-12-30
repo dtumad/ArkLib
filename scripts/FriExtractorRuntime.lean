@@ -16,6 +16,9 @@ import Mathlib.Algebra.Field.ZMod
 Small immutable histories exercise the named measured extractor and its exact instruction counts.
 Arithmetic corner cases protect the pinned raw-array interpolation semantics.
 On a two-point domain the native extractor also runs on inputs differing by one read.
+On eight points a mixed fold schedule uses a shared point table on three inputs.
+
+Parts of this file were produced with Codex.
 -/
 
 namespace FriExtractorRuntime
@@ -308,9 +311,49 @@ def uniformChecks : IO Unit := do
       cost (.inl .challenge) == 0 && cost (.inl .word) == 0 &&
       arithmeticKinds.all fun i => cost (.inr i) == 0
 
+/-- Prepare the domain once, then extract from three different transcripts. The mixed
+schedule folds `X + X²` to `3 + X` at challenge `3` and then to `8` at challenge `5`. -/
+def preparedChecks : IO Unit := do
+  let s := scheduleHeterogeneous
+  let hs : ∑ i, (s i : ℕ) ≤ 3 := by decide
+  let (run, setup) := profileArithmetic
+    (Fri.Extraction.prepareProgram domain8 s hs 1 (l := 1) (fun _ => Unit))
+  check "native FRI prepares all four levels" fun _ =>
+    arithmeticCounts setup == [0, 0, 14, 0, 0, 0, 7, 0, 18]
+  let points := (profileArithmetic (Fri.PointAt.prepare domain8)).1
+  check "all fifteen points agree with direct subdomain evaluation" fun _ =>
+    (List.finRange 4).all fun r =>
+      (List.finRange (2 ^ (3 - r.val))).all fun j =>
+        (points r.val j).val == domain8.subdomain r.val j
+  let input (q : CPolynomial F) : Fri.Extraction.RunInput F 3 1 1 (fun _ => Unit) :=
+    ⟨(Fin.elim0, fun _ x => x + x * x),
+      ⟨(3 : F), ⟨fun y => (3 : F) + y, ⟨(5 : F), ⟨q, ⟨fun _ => 0, ⟨⟩⟩⟩⟩⟩⟩, ()⟩
+  let expected : CPolynomial F := CPolynomial.X + CPolynomial.X * CPolynomial.X
+  let q := CPolynomial.C (8 : F)
+  let good := run (input q)
+  let bad := run (input 0)
+  let large := run (input CPolynomial.X)
+  check "prepared extraction distinguishes a failed fold check from a failed guard" fun _ =>
+    good.1 == some expected && bad.1 == some 0 && large.1 == some 0 &&
+      good.2 (.inl .word) == 12 && bad.2 (.inl .word) == 12 &&
+      large.2 (.inl .word) == 0 && large.2 (.inl .guard) == 1
+  let A := Fri.Extraction.interface domain8 s hs 1 (l := 1) (fun _ => Unit)
+  let code := Fri.Extraction.program domain8 s hs 1 (l := 1) (fun _ => Unit)
+  check "direct and prepared runs agree on all thirteen charges" fun _ =>
+    [(q, good), (0, bad), (CPolynomial.X, large)].all fun (q, ready) =>
+      let direct := A.runWithCost code (input q)
+      direct.1 == ready.1 &&
+        [.guard, .coefficient, .challenge, .word].all
+          (fun i => direct.2 (.inl i) == ready.2 (.inl i)) &&
+        arithmeticKinds.all (fun i => direct.2 (.inr i) == ready.2 (.inr i))
+  let (point, c) := profileArithmetic (Fri.PointAt.prepare domain1)
+  check "the singleton domain has one row and no squaring" fun _ =>
+    (point 0 0).val == domain1 0 && arithmeticCounts c == [0, 0, 0, 0, 0, 0, 0, 0, 1]
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
   FriExtractorRuntime.extractorChecks
   FriExtractorRuntime.uniformChecks
+  FriExtractorRuntime.preparedChecks

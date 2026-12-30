@@ -7,6 +7,7 @@ module
 
 public import ArkLib.Interactive.Security.UniformKnowledgeSoundness
 public import ArkLib.ProofSystem.Fri.ExtractionHistory
+public import ArkLib.ProofSystem.Fri.PointTable
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -18,8 +19,9 @@ each committed word on its own subdomain. `extractProfile_congr` shows that valu
 from those subdomains affect neither the result nor its arithmetic charges.
 
 A read returns one field element or the degree-guard bit. The counts exclude handling
-the requests, evaluating domain points, indexing the local tables and field work outside
-the measured interpolation program.
+the requests, indexing the local tables, trimming zero coefficients when reconstructing the
+final polynomial and field work outside the measured arithmetic program. The public point
+table has a separate setup charge in `PointTable.lean`.
 
 Parts of this file were produced with Codex.
 -/
@@ -96,10 +98,13 @@ theorem extractProfile_congr (w v : Fin (k + 1) → F → F) (α : Fin (k + 1) �
       · rfl
     · have nextCost : (profileArithmetic (nextValueProgram ω s w q z i)).2 =
           (profileArithmetic (nextValueProgram ω s v q z i)).2 := by
-        by_cases hi : (i : ℕ) < k <;> simp [nextValueProgram, hi]
+        by_cases hi : (i : ℕ) < k <;> simp [nextValueProgram, hi, Tables.direct]
       simp only [foldCheckProgram, profileArithmetic_bind_certified, profileArithmetic_eq,
         profileArithmetic_pure, add_zero]
-      rw [nextCost, funext fiber]
+      have cells (t : Fin (2 ^ (s i : ℕ))) :
+          (Tables.direct ω s w).cell i (fiberAddress s hs z i t) =
+            (Tables.direct ω s v).cell i (fiberAddress s hs z i t) := fiber t
+      rw [nextCost, funext cells]
       rfl
   have fold : foldConsistent ω s hs w α q = foldConsistent ω s hs v α q :=
     funext fun z => funext fun i => (check z i).1
@@ -123,7 +128,11 @@ theorem extractProfile_congr (w v : Fin (k + 1) → F → F) (α : Fin (k + 1) �
   · unfold extractPolynomial
     rw [selected, funext first]
   · simp only [extractProgram, profileArithmetic_bind_certified, profileArithmetic_pure, add_zero]
-    rw [scan, selected, funext first]
+    have same (z : Fin (2 ^ n)) :
+        (Tables.direct ω s w).onPath z 0 = (Tables.direct ω s v).onPath z 0 := by
+      rw [Tables.onPath_zero, Tables.onPath_zero, first]
+    rw [scan, selected, funext same]
+    rfl
 
 end
 
@@ -131,19 +140,20 @@ namespace Extraction
 
 variable {F : Type} [Zero F] [DecidableEq F]
 
-/-- Read a point from a local copy of a word. The value outside the domain is zero. -/
-def lookup {m : ℕ} (points : Fin m → F) (values : Vector F m) (x : F) : F :=
+/-- Extend an indexed table by zero to specify its values as a field function.
+The arithmetic program reads by index and never searches for the point. -/
+def lookup {m : ℕ} (points values : Fin m → F) (x : F) : F :=
   match (List.finRange m).find? (fun i => decide (points i = x)) with
-  | some i => values.get i
+  | some i => values i
   | none => 0
 
-theorem lookup_ofFn {m : ℕ} (points : Fin m → F) (w : F → F) (i : Fin m) :
-    lookup points (Vector.ofFn fun j => w (points j)) (points i) = w (points i) := by
+theorem lookup_at {m : ℕ} {points : Fin m → F} (hinj : Function.Injective points)
+    (values : Fin m → F) (i : Fin m) : lookup points values (points i) = values i := by
   unfold lookup
   split
   next j h =>
-    have hj := List.find?_some h
-    simp [of_decide_eq_true hj]
+    have ok := List.find?_some h
+    exact congrArg values (hinj (of_decide_eq_true ok))
   next h => exact False.elim ((List.find?_eq_none.mp h) i (by simp) (by simp))
 
 section
@@ -226,57 +236,88 @@ def reads (F : Type) : PFunctor.{0, 0} :=
 variable (ω : SmoothCosetFftDomain n F) (s : Fin (k + 1) → ℕ+) (d : ℕ+)
 
 /-- Answer one data request from the history. The final polynomial is zero-padded. -/
-def answer (x : FinalStatement F k × (Fin (k + 1) → F → F)) :
+def answerAt (points : PointAt ω) (x : FinalStatement F k × (Fin (k + 1) → F → F)) :
     (r : Request n s d) → r.Answer F
   | .guard => decide (x.1.2.val.size ≤ (d : ℕ))
   | .coefficient i => x.1.2.coeff i
   | .challenge i => x.1.1 i
-  | .word i j => x.2 i (ω.subdomain (foldingPrefix s i.castSucc) j)
+  | .word i j => x.2 i (points (foldingPrefix s i.castSucc) j).val
+
+/-- The mathematical read operation, using the subdomain map directly. -/
+abbrev answer := answerAt ω s d (PointAt.direct ω)
 
 variable (WitOut : OracleTranscript (friProtocolSpec F n k l) → Type)
 
-/-- The FRI extractor receives the statement and the transcript in the read handler only.
-It ignores the output witness. -/
-def access : Extractor.Access
-    (Extractor.OracleInput (friProtocolSpec F n k l)
-      ((Fin 0 → F) × (historySlot F 0).bundle.Data) WitOut) Kind where
+/-- The statement, transcript and dependent output witness for one run. -/
+abbrev RunInput (F : Type) [Field F] [DecidableEq F] (n k l : ℕ)
+    (out : OracleTranscript (friProtocolSpec F n k l) → Type) :=
+  Extractor.OracleInput (friProtocolSpec F n k l)
+    ((Fin 0 → F) × (historySlot F 0).bundle.Data) out
+
+/-- Serve each word from the supplied point table and an already decoded history. -/
+def historyAccess (points : PointAt ω) : Extractor.Access
+    (FinalStatement F k × (Fin (k + 1) → F → F)) Kind where
   ops := reads n s d F
-  answer x := answer ω s d (extractionHistory s x.stmt x.tr)
+  answer := answerAt ω s d points
   cost r := readCost r.kind
   zero_eq r h := by
     have he := congrFun h (.inl r.kind)
     simp [readCost] at he
 
+/-- The FRI extractor receives the statement and the transcript in the read handler only.
+It ignores the output witness. -/
+def access : Extractor.Access (RunInput F n k l WitOut) Kind where
+  ops := reads n s d F
+  answer x := answer ω s d (extractionHistory s x.stmt x.tr)
+  cost r := readCost r.kind
+  zero_eq r h x y := (historyAccess ω s d (PointAt.direct ω)).zero_eq r h
+    (extractionHistory s x.stmt x.tr) (extractionHistory s y.stmt y.tr)
+
 /-! ## Reading the retained tables -/
 
-/-- One word, copied into a table in the order of its own domain. -/
-def readWord (i : Fin (k + 1)) : FreeM (reads n s d F) (F → F) :=
-  lookup (ω.subdomain (foldingPrefix s i.castSucc)) <$>
+/-- The specification of the retained words and direct indexing operations on their
+local copies. The size proof refers to the local polynomial, even on inconsistent paths. -/
+structure Retained (ω : SmoothCosetFftDomain n F) (s : Fin (k + 1) → ℕ+) (d : ℕ+) where
+  /-- Words, challenges and size-bounded polynomial. -/
+  data : ExtractorInput F k d
+  /-- Each cell agrees with the corresponding word at its domain point. -/
+  tables : Tables ω s data.val.1
+
+/-- Read a single word in domain order. The uniform result type lets the outer
+`Vector.ofFnM` copy words of different lengths. -/
+def readWord (n : ℕ) (s : Fin (k + 1) → ℕ+) (d : ℕ+) (F : Type) [Zero F]
+    (i : Fin (k + 1)) : FreeM (reads n s d F) (ℕ → F) :=
+  (fun xs j => xs.toArray[j]?.getD 0) <$>
     Vector.ofFnM fun j => FreeM.lift (P := reads n s d F) (.word i j)
 
 /-- Read the coefficients, challenges and words after a successful guard. -/
-def readTables : FreeM (reads n s d F) (ExtractorInput F k d) := do
+def readTables (points : PointAt ω) : FreeM (reads n s d F) (Retained ω s d) := do
   let q ← Vector.ofFnM fun i => FreeM.lift (P := reads n s d F) (.coefficient i)
   let α ← Vector.ofFnM fun i => FreeM.lift (P := reads n s d F) (.challenge i)
-  let w ← Vector.ofFnM (readWord ω s d)
-  pure ⟨(w.get, α.get, (polynomial q).val), (polynomial q).property⟩
+  let w ← Vector.ofFnM (readWord n s d F)
+  let cell := fun (i : Fin (k + 1)) (j : Fin (2 ^ (n - foldingPrefix s i.castSucc))) =>
+    w.get i j.val
+  let word := fun (i : Fin (k + 1)) => lookup (ω.subdomain (foldingPrefix s i.castSucc)) (cell i)
+  pure ⟨⟨(word, α.get, (polynomial q).val), (polynomial q).property⟩,
+    ⟨fun r j => (points r j).val, cell, fun r j => (points r j).property, fun i j =>
+      (lookup_at (CosetFftDomainClass.injective _) (cell i) j).symm⟩⟩
 
 /-- The guard bounds the size of the local polynomial even for inconsistent answers. -/
-def readInput : FreeM (reads n s d F) (Option (ExtractorInput F k d)) := do
+def readInput (points : PointAt ω) : FreeM (reads n s d F) (Option (Retained ω s d)) := do
   let fits : Bool ← FreeM.lift (P := reads n s d F) .guard
-  if fits then some <$> readTables ω s d else pure none
+  if fits then some <$> readTables ω s d points else pure none
 
 /-- Interpolating on the copies gives the same result and the same arithmetic charges
 as on the original words. A failed guard returns zero without running the arithmetic. -/
-theorem extract_readInput (hs : ∑ j, (s j : ℕ) ≤ n)
-    (x : Extractor.OracleInput (friProtocolSpec F n k l)
-      ((Fin 0 → F) × (historySlot F 0).bundle.Data) WitOut) :
+theorem extract_readInput (points : PointAt ω) (hs : ∑ j, (s j : ℕ) ≤ n)
+    (x : RunInput F n k l WitOut) :
     let y := extractionHistory s x.stmt x.tr
-    let u := (access ω s d WitOut).run (readInput ω s d) x
-    (u.map fun z => extractPolynomial ω s hs d z.val.1 z.val.2.1 z.val.2.2).getD 0 =
+    let u := (access ω s d WitOut).run (readInput ω s d points) x
+    (u.map fun z => extractPolynomial ω s hs d z.data.val.1 z.data.val.2.1 z.data.val.2.2).getD 0 =
       guardedExtract ω s hs d y ∧
     (u.map fun z =>
-      (profileArithmetic (extractProgram ω s hs d z.val.1 z.val.2.1 z.val.2.2)).2).getD 0 =
+      (profileArithmetic
+        (extractProgram ω s hs d z.data.val.1 z.data.val.2.1 z.data.val.2.2)).2).getD 0 =
       if y.1.2.val.size ≤ d.val then (profileArithmetic (extractProgram ω s hs d y.2 y.1.1 y.1.2)).2
       else 0 := by
   intro y u
@@ -293,7 +334,9 @@ theorem extract_readInput (hs : ∑ j, (s j : ℕ) ≤ n)
       Extractor.Access.run_ofFnM,
       Extractor.Access.run_bind, Extractor.Access.run_ofFnM, Extractor.Access.run_bind,
       Extractor.Access.run_ofFnM, Extractor.Access.run_pure]
-    let w := (Vector.ofFn (fun i => (access ω s d WitOut).run (readWord ω s d i) x)).get
+    let cells := (Vector.ofFn fun i => (access ω s d WitOut).run (readWord n s d F i) x).get
+    let w := fun (i : Fin (k + 1)) =>
+      lookup (ω.subdomain (foldingPrefix s i.castSucc)) (fun j => cells i j.val)
     let q := (polynomial (Vector.ofFn fun j : Fin d => y.1.2.coeff j)).val
     change extractPolynomial ω s hs d w (Vector.ofFn y.1.1).get q = _ ∧
       (profileArithmetic (extractProgram ω s hs d w (Vector.ofFn y.1.1).get q)).2 = _
@@ -303,10 +346,12 @@ theorem extract_readInput (hs : ∑ j, (s j : ℕ) ≤ n)
     apply extractProfile_congr
     intro i j
     unfold w
-    simp only [Vector.get_eq_getElem, Vector.getElem_ofFn]
+    rw [lookup_at (CosetFftDomainClass.injective _)]
+    simp only [cells, Vector.get_eq_getElem, Vector.getElem_ofFn]
     unfold readWord
     erw [Extractor.Access.run_map, Extractor.Access.run_ofFnM]
-    exact lookup_ofFn _ (y.2 i) j
+    simp only [Vector.toArray_ofFn, Array.getElem?_ofFn, dite_eq_left j.isLt, Option.getD_some]
+    rfl
   · simp only [ite_eq_right h]
     exact ⟨rfl, rfl⟩
 
@@ -372,8 +417,8 @@ private theorem charge_ofFnM {n : ℕ} (f : Fin n → FreeM P α) (B : Fin n →
 end
 
 /-- A word costs exactly one field request per domain point, whatever the replies. -/
-theorem charge_readWord (i : Fin (k + 1)) (p : Path (readWord ω s d i)) :
-    Path.charge (access ω s d WitOut).cost (readWord ω s d i) p =
+theorem charge_readWord (i : Fin (k + 1)) (p : Path (readWord n s d F i)) :
+    Path.charge (access ω s d WitOut).cost (readWord n s d F i) p =
       2 ^ (n - foldingPrefix s i.castSucc) • readCost .word := by
   let A := access ω s d WitOut
   have h := charge_ofFnM (c := A.cost)
@@ -386,8 +431,9 @@ theorem charge_readWord (i : Fin (k + 1)) (p : Path (readWord ω s d i)) :
 
 /-- Every path pays for the guard. Its answer alone determines which other requests
 the program makes, even if the replies do not describe any possible FRI transcript. -/
-theorem charge_readInput :
-    ∀ p : Path (readInput ω s d), Path.charge (access ω s d WitOut).cost (readInput ω s d) p =
+theorem charge_readInput (points : PointAt ω) :
+    ∀ p : Path (readInput ω s d points),
+      Path.charge (access ω s d WitOut).cost (readInput ω s d points) p =
       let fits : Bool := p.1
       if fits then readBudget n s d else readCost .guard := by
   let A := access ω s d WitOut
@@ -400,13 +446,13 @@ theorem charge_readInput :
     (fun _ => readCost .challenge)
     (fun j => charge_lift (P := reads n s d F) (Request.challenge j))
   have hw := charge_ofFnM (c := A.cost)
-    (readWord ω s d)
+    (readWord n s d F)
     (fun i => 2 ^ (n - foldingPrefix s i.castSucc) • readCost .word)
     (charge_readWord ω s d WitOut)
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin] at hq ha
   rw [← Finset.sum_smul] at hw
-  have cost : ∀ p : Path (readTables ω s d),
-      readCost .guard + Path.charge A.cost (readTables ω s d) p = readBudget n s d := by
+  have cost : ∀ p : Path (readTables ω s d points),
+      readCost .guard + Path.charge A.cost (readTables ω s d points) p = readBudget n s d := by
     unfold readTables
     intro path
     erw [Path.charge_splitBind, hq, Path.charge_splitBind, ha, Path.charge_splitBind,
@@ -415,14 +461,14 @@ theorem charge_readInput :
   rintro ⟨fits, p⟩
   cases fits
   · exact add_zero _
-  · change readCost .guard + Path.charge A.cost (some <$> readTables ω s d) p = _
+  · change readCost .guard + Path.charge A.cost (some <$> readTables ω s d points) p = _
     erw [Path.charge_pullMap]
     exact cost _
 
-theorem costAtMost_readInput :
-    (access ω s d WitOut).CostAtMost (readInput ω s d) (readBudget n s d) := by
+theorem costAtMost_readInput (points : PointAt ω) :
+    (access ω s d WitOut).CostAtMost (readInput ω s d points) (readBudget n s d) := by
   intro p
-  erw [charge_readInput ω s d WitOut]
+  erw [charge_readInput ω s d WitOut points]
   dsimp only
   split
   · exact le_rfl

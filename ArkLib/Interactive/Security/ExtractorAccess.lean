@@ -169,18 +169,16 @@ variable (M : MeasuredProgram α β (Kind → ℕ))
 /-- Combine the access operations with those of a local measured program. A local operation
 carries the view on which it runs. Its answer has no further access to the input. -/
 def withLocal : Access Input Kind where
-  ops := ⟨A.ops.A ⊕ (Σ _ : M.View, M.Op), fun
-    | .inl op => A.ops.B op
-    | .inr ⟨v, op⟩ => M.spec v op⟩
-  answer x
-    | .inl op => A.answer x op
-    | .inr ⟨v, op⟩ => M.answer v op
-  cost
-    | .inl op => A.cost op
-    | .inr ⟨_, op⟩ => M.cost op
-  zero_eq
-    | .inl op => A.zero_eq op
-    | .inr _ => fun _ _ _ => rfl
+  ops := A.ops + PFunctor.sigma (fun v => ⟨M.Op, M.spec v⟩)
+  answer x op := by
+    cases op with
+    | inl a => exact A.answer x a
+    | inr q => exact M.answer q.1 q.2
+  cost := Sum.elim A.cost fun q => M.cost q.2
+  zero_eq := by
+    rintro (op | op)
+    · exact A.zero_eq op
+    · exact fun _ _ _ => rfl
 
 /-- Run a fixed access program and give its result to a measured local computation. The
 local program's uncharged view is a function only of what the first program returned. -/

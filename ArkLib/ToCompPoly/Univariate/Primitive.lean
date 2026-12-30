@@ -121,6 +121,17 @@ theorem profileArithmetic_eq_charge {F A : Type} [Zero F] [Add F] [Sub F] [Mul F
   rw [QueryImpl.run_simulateQ_withAddCost_id]
   rfl
 
+open PFunctor.FreeM in
+/-- Every response to an arithmetic instruction is determined. The charge of any path
+is the charge of the measured run. -/
+theorem charge_eq_profileArithmetic {F α : Type} [Zero F] [Add F] [Sub F] [Mul F] [Inv F]
+    [DecidableEq F] (p : OracleComp (ArithmeticSpec F) α) (path : Path p) :
+    Path.charge arithmeticCost p path = (profileArithmetic p).2 := by
+  let : ∀ op, Subsingleton ((ArithmeticSpec F).toPFunctor.B op) := fun op =>
+    ⟨fun x y => (eq_arithmeticAnswer op x).trans (eq_arithmeticAnswer op y).symm⟩
+  rw [profileArithmetic_eq_charge,
+    Subsingleton.elim path (Path.ofHandler (fun op => (arithmeticAnswer op).run) p)]
+
 /-- Erasing the profile preserves the exact arithmetic program's result. -/
 theorem profileArithmetic_fst {F A : Type} [Zero F] [Add F] [Sub F] [Mul F] [Inv F] [DecidableEq F]
     (program : OracleComp (ArithmeticSpec F) A) :

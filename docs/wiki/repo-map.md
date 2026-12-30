@@ -360,7 +360,11 @@ home_page/            site assets and assembled website root
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
   For the interaction-layer protocol, `UniformKnowledgeSoundness.lean` fixes one extraction
   program for all words and transcripts. `ExtractionHistory.lean` and `ExtractionReads.lean`
-  justify copying its inputs. `DomainBudget.lean` bounds its declared calls in the initial
+  justify copying its inputs. The arithmetic program indexes the copies by fiber address.
+  `PointTable.lean` builds all levels of the domain using `ToCompPoly/Univariate/Geometric.lean`
+  for the base row and squaring for each shorter row. `prepareProgram` shares these points
+  across runs and preserves the result and all thirteen counters. `DomainBudget.lean` counts
+  the setup separately and bounds each extraction in the initial
   domain size, cubically for arbitrary fold arity and quadratically for bounded arity.
   `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
   game. In the random oracle model, Fiat–Shamir reconstructs the view with one verifier

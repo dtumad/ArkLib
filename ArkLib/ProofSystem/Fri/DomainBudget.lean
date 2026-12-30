@@ -262,4 +262,44 @@ theorem familyPolyCost_program {ι : Type*} {F : ι → Type}
   refine (ht input p).trans ((total_budget_le (s i) (d i) (hdom i)).trans_eq ?_)
   simp [domainBudget, z]
 
+section
+
+variable {F : Type} [Field F] [DecidableEq F] {l : ℕ} (ω : SmoothCosetFftDomain n F)
+  (hs : ∑ j, (s j).val ≤ n)
+  (WitOut : OracleTranscript (friProtocolSpec F n k l) → Type)
+
+/-- Preparing the public table once costs a linear number of instructions. -/
+theorem length_prepareProgram (p : Path (prepareProgram ω s hs d WitOut)) :
+    Path.length (prepareProgram ω s hs d WitOut) p = 5 * 2 ^ n + n - 4 := by
+  have priced : CountCost.total ∘ @arithmeticCost F = (fun _ => 1) := by
+    funext op
+    simp [arithmeticCost]
+  have h := Path.charge_map_addMonoidHom (c := arithmeticCost) CountCost.total
+    (prepareProgram ω s hs d WitOut) p
+  rw [priced, charge_prepareProgram, CountCost.total_pi, ArithmeticCost.sum_eq] at h
+  rw [Path.length_eq_charge_one, h]
+  have := Nat.two_pow_pos n
+  simp only [PointAt.preparationCost]
+  omega
+
+/-- One setup path and one extraction path together fit a quadratic in the initial
+domain size for any fixed arity bound. Each additional run can reuse the same program. -/
+theorem length_prepareProgram_add_length_program_le {M : ℕ}
+    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) (hM : ∀ i, 2 ^ (s i).val ≤ M)
+    (points : PointAt ω) (p : Path (prepareProgram ω s hs d WitOut))
+    (q : Path (withPoints ω s hs d WitOut points)) :
+    Path.length (prepareProgram ω s hs d WitOut) p +
+        Path.length (withPoints ω s hs d WitOut points) q ≤
+      (24 * M + 115) * (2 ^ n) ^ 2 + 180 * 2 ^ n := by
+  obtain rfl := PointAt.eq_direct ω points
+  have h := length_program_le ω s hs d WitOut q
+  rw [← total_budget] at h
+  unfold program at h
+  have := h.trans (total_budget_le_of_arity_le s d hdom hM)
+  rw [length_prepareProgram]
+  have hn : n < 2 ^ n := Nat.lt_two_pow_self
+  omega
+
+end
+
 end Fri.Extraction

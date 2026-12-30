@@ -1333,6 +1333,7 @@ public import ArkLib.ProofSystem.Fri.Knowledge
 public import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
+public import ArkLib.ProofSystem.Fri.PointTable
 public import ArkLib.ProofSystem.Fri.Projection
 public import ArkLib.ProofSystem.Fri.Protocol
 public import ArkLib.ProofSystem.Fri.QueryCompleteness
@@ -1604,6 +1605,7 @@ public import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 public import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomialCost
 public import ArkLib.ToCompPoly.Univariate.ArithmeticPower
 public import ArkLib.ToCompPoly.Univariate.DegreeLT
+public import ArkLib.ToCompPoly.Univariate.Geometric
 public import ArkLib.ToCompPoly.Univariate.Primitive
 public import ArkLib.ToCompPoly.Univariate.Size
 public import ArkLib.ToMathlib.Algebra.CharP.NatCast
