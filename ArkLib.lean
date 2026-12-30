@@ -1335,6 +1335,7 @@ public import ArkLib.ProofSystem.Fri.Fibers
 public import ArkLib.ProofSystem.Fri.FoldLog
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
+public import ArkLib.ProofSystem.Fri.LogOptimality
 public import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness

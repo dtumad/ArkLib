@@ -16,6 +16,7 @@ import ArkLib.ProofSystem.Fri.RealizablePaths
 import Mathlib.Algebra.Field.ZMod
 import ArkLib.ProofSystem.Fri.UniformFiatShamir
 import ArkLib.ProofSystem.Fri.ReadOptimality
+import ArkLib.ProofSystem.Fri.LogOptimality
 
 /-!
 # Tests for the FRI extractor and FRI knowledge soundness
@@ -1123,6 +1124,52 @@ example {F : Type} [Field F] [DecidableEq F] {n k : ℕ}
     simp [probe, Request.kind] at step
     exact h.trans_le step.le
 
+
+end
+
+/-! ### The price of reading the compiled proof -/
+
+section
+
+open Extraction
+
+/-- Count the field elements read from the verifier log. -/
+private def logPrice (r : Request 3 schedule 1) : ℕ := if r.kind = .challenge then 1 else 0
+
+-- Two log reads are necessary even when all local computation and message reads are free.
+example (B : ℕ) :
+    let A := FoldLog.interface domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    let E := FoldLog.extractor domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    (∃ code : FreeM A.ops (Option (CPolynomial (ZMod 17))),
+      E.UniformlyRealizedBy A code ∧
+      WorstCaseCostBound (spec := A.ops.B) code (Sum.elim logPrice (fun _ => 0)) B) ↔
+      2 ≤ B := by
+  intro A E
+  have src := FoldLog.extractor_toSR domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+    (WitOut := fun _ => Unit)
+  have h := FoldLog.readBudget_iff domain schedule scheduleFits 1 (fun _ => inferInstance)
+    (1 / 8) (5 / 16) E logPrice B
+  rw [and_iff_right src, and_iff_right rfl, Request.sum_eq] at h
+  exact h
+
+-- Translation to state restoration forgets how an extractor handles a missing entry.
+-- The complete-view extractor rejects an empty log. A field-only program cannot
+-- implement that behavior and return the native answer on every compiler log.
+example :
+    let A := FoldLog.interface domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    let E := (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+      (WitOut := fun _ _ => Unit)).toNARG (WitOut := fun _ => Unit)
+    ¬ ∃ code : FreeM A.ops (Option (CPolynomial (ZMod 17))), E.UniformlyRealizedBy A code := by
+  rintro A E ⟨code, h⟩
+  have eq := FoldLog.eq_extractor (fun _ => ()) h (SRExtractor.toSR_toNARG
+    (WitOut := fun _ => Unit)
+    (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)))
+  have bad := congrArg (fun e => (e oneInput ⟨onePath, ()⟩ () [] []).run) eq
+  have missing : completeFromLog (ambient := ([]ₒ : OracleSpec PEmpty.{1}))
+      oneInput onePath [] = none := rfl
+  simp only [E, SRExtractor.toNARG, missing, FoldLog.extractor] at bad
+  erw [OracleComp.pure_inj] at bad
+  cases bad
 
 end
 

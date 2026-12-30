@@ -378,7 +378,8 @@ home_page/            site assets and assembled website root
   `FoldLog.lean` identifies the fold challenge cells it needs and proves it can skip
   the query vector. `ReadSensitivity.lean` and `ReadOptimality.lean` prove the exact
   minimum worst-case price of reading the native inputs. `Fibers.lean` partitions the
-  domain by the first fold.
+  domain by the first fold. `LogOptimality.lean` transfers the minimum to the verifier
+  log interface when extraction agrees with the named state-restoration extractor.
   `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
   Fiat–Shamir bounds on eight points. Its constant-word test applies
   `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and

@@ -971,6 +971,14 @@ uses the universal output relation. This argument gives no estimate of how likel
 that transcript is. Correctness on all inputs matters. On accepted transcripts
 alone a program could assume the size check passes.
 
+For compiled proofs, require the extractor to translate back to the named
+state-restoration extractor. With the field projections of section 8.9,
+[`FoldLog.readBudget_iff`](../../../ArkLib/ProofSystem/Fri/LogOptimality.lean)
+also determines the extractor on malformed logs. The program can observe only a
+history, and every projected history occurs on a source transcript. A program that
+rejects an empty log needs information beyond those projections. The knowledge
+error alone does not require agreement with the named extractor.
+
 ## 9. Batched FRI
 
 Batched FRI tests `m + 1` words at once. The verifier sends a uniform seed `x : S`, and FRI runs
