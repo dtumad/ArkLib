@@ -9,7 +9,7 @@ public import ArkLib.ProofSystem.Fri.Spec.Extraction.Check
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Scan
 public import ArkLib.ProofSystem.Fri.Spec.VerifierExecution
 public import ArkLib.ToCompPoly.Univariate.ArithmeticNodalInterpolation
-public import ArkLib.ToCompPoly.Univariate.Size
+public import CompPoly.Univariate.Size
 
 /-!
 # A measured straightline FRI extractor

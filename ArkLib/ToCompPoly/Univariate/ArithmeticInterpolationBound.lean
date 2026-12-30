@@ -7,7 +7,7 @@ module
 
 public import ArkLib.ToCompPoly.Univariate.ArithmeticInterpolationCost
 public import ArkLib.ToCompPoly.Univariate.ArithmeticConvolutionCost
-public import ArkLib.ToCompPoly.Univariate.Size
+public import CompPoly.Univariate.Size
 
 import all CompPoly.Univariate.Lagrange
 public import Mathlib.Tactic.Linarith
