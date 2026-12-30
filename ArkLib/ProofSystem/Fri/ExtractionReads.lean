@@ -113,12 +113,13 @@ theorem extractProfile_congr (w v : Fin (k + 1) → F → F) (α : Fin (k + 1) �
     rw [fold]
   have scan : (profileArithmetic (scanProgram ω s hs d w α q)).2 =
       (profileArithmetic (scanProgram ω s hs d v α q)).2 := by
-    unfold scanProgram
+    simp only [scanProgram, profileArithmetic_bind_certified, profileArithmetic_pure, add_zero]
     apply profileArithmetic_takeFilterFromProgram_congr
     · rw [fold]
     · intro z
       unfold positionCheckProgram
-      exact profileArithmetic_allProgram_congr (congrFun fold z) (fun i => (check z i).2)
+      exact profileArithmetic_allProgram_congr (congrFun fold (representative s 0 z))
+        (fun i => (check (representative s 0 z) i).2)
   have first (z : Fin (2 ^ n)) : w 0 (ω z) = v 0 (ω z) := by
     have hzero : foldingPrefix s (Fin.castSucc 0) = 0 := foldingPrefix_zero s
     have hfirst := h 0

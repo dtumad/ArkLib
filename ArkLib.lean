@@ -1331,6 +1331,7 @@ public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
 public import ArkLib.ProofSystem.Fri.ExtractionHistory
 public import ArkLib.ProofSystem.Fri.ExtractionReads
+public import ArkLib.ProofSystem.Fri.FiberScan
 public import ArkLib.ProofSystem.Fri.Fibers
 public import ArkLib.ProofSystem.Fri.FoldLog
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
@@ -1349,6 +1350,7 @@ public import ArkLib.ProofSystem.Fri.ReadSensitivity
 public import ArkLib.ProofSystem.Fri.RealizablePaths
 public import ArkLib.ProofSystem.Fri.RoundConsistency
 public import ArkLib.ProofSystem.Fri.Rounds
+public import ArkLib.ProofSystem.Fri.ScheduleOrder
 public import ArkLib.ProofSystem.Fri.Soundness
 public import ArkLib.ProofSystem.Fri.Spec.AdaptiveSoundness
 public import ArkLib.ProofSystem.Fri.Spec.BadEvents

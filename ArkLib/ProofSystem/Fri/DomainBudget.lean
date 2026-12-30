@@ -12,7 +12,7 @@ import ArkLib.ToMathlib.BigOperators.SumProduct
 /-!
 # Closed costs of the fixed FRI extractor
 
-Each scan position pays for a fold at each level and one evaluation of the final polynomial.
+Each first fold fiber pays for at most one fold at each level and one final evaluation.
 The interpolation cost depends on the sum of the squared fiber sizes. Only binary folds use
 the small interpolation routine. The final interpolation can have any size up to its cap,
 including three nodes, where several counts exceed their values at four nodes.
@@ -22,7 +22,9 @@ including three nodes, where several counts exceed their values at four nodes.
 `total_budget_le` includes all four kinds of input read and uses only the initial domain size.
 The counts cover declared operations and exclude computation inside handlers and between calls.
 
-`total_budget_le_of_arity_le` gives a quadratic bound when the arity is bounded.
+`total_budget_le_of_relative_arity` gives a quadratic bound when the largest arity
+is at most a fixed multiple of the first. The number of representatives scanned cancels
+the first arity in the estimate. A largest fold first suffices, in any number of rounds.
 
 Parts of this file were produced with Codex.
 -/
@@ -122,7 +124,7 @@ private theorem position_le (e : ℕ) (kind : ArithmeticCostKind) :
 variable (n) in
 /-- The scan and the final interpolation, for a polynomial of at most `e` coefficients. -/
 def closedBudget (e : ℕ) : ArithmeticCost := fun kind =>
-  2 ^ n * (foldEnvelope (fiberSquares s) (fiberSum s) (k + 1) (binaryFolds s) kind +
+  2 ^ (n - (s 0).val) * (foldEnvelope (fiberSquares s) (fiberSum s) (k + 1) (binaryFolds s) kind +
     Arithmetic.linearPassProfile e kind) +
     finalEnvelope (2 ^ (∑ i, (s i).val) * d.val) kind
 
@@ -149,11 +151,11 @@ private theorem total_finalEnvelope (m : ℕ) :
 
 variable (n) in
 /-- The total arithmetic count retains the actual fold schedule and the interpolation cap.
-There is one final Horner pass per scan position. -/
+There is at most one final Horner pass per first fold fiber. -/
 theorem sum_extractCostBound_le (e : ℕ) :
     let D := 2 ^ (∑ i, (s i).val) * d.val
     ∑ i, extractCostBound n s d e i ≤
-      2 ^ n * (24 * fiberSquares s + 29 * fiberSum s + 9 * (k + 1) +
+      2 ^ (n - (s 0).val) * (24 * fiberSquares s + 29 * fiberSum s + 9 * (k + 1) +
         111 * binaryFolds s + (4 * e + 1)) + (24 * D ^ 2 + 170 * D + 2) := by
   intro D
   refine (Finset.sum_le_sum fun i _ => extractCostBound_le_closedBudget n s d e i).trans_eq ?_
@@ -178,11 +180,15 @@ theorem fiberSum_le : fiberSum s ≤ 2 ^ (∑ i, (s i).val) := by
 /-- Count of all declared operations allowed by a cubic bound in the initial domain size. -/
 def domainBudget (N : ℕ) : ℕ := 24 * N ^ 3 + 115 * N ^ 2 + 174 * N + 2
 
-/-- With fold arities bounded by `M`, the total charge for a run grows at most quadratically
-in the initial domain size. The read budget contributes at most `3 * 2 ^ n` requests. -/
-theorem total_budget_le_of_arity_le {M : ℕ}
-    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) (hM : ∀ i, 2 ^ (s i).val ≤ M) :
-    CountCost.total (budget n s d) ≤ (24 * M + 115) * (2 ^ n) ^ 2 + 174 * 2 ^ n + 2 := by
+/-- It suffices to bound every arity by a multiple of the first. Even if all
+arities grow, a fixed ratio `r` gives a quadratic bound in the initial domain size.
+The first arity cancels against the number of representatives scanned. -/
+theorem total_budget_le_of_relative_arity {r : ℕ}
+    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n)
+    (hratio : ∀ i, 2 ^ (s i).val ≤ r * 2 ^ (s 0).val) :
+    CountCost.total (budget n s d) ≤ (24 * r + 115) * (2 ^ n) ^ 2 + 174 * 2 ^ n + 2 := by
+  let M := r * 2 ^ (s 0).val
+  let W := 2 ^ (n - (s 0).val)
   let N := 2 ^ n
   let D := 2 ^ (∑ i, (s i).val) * d.val
   have hprod : 2 ^ (∑ i, (s i).val) ≤ 2 ^ n :=
@@ -200,7 +206,7 @@ theorem total_budget_le_of_arity_le {M : ℕ}
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ?_
     rw [pow_two]
-    exact Nat.mul_le_mul_right _ (hM i)
+    exact Nat.mul_le_mul_right _ (hratio i)
   have hb : binaryFolds s ≤ k + 1 := by
     calc
       _ ≤ ∑ _ : Fin (k + 1), 1 := Finset.sum_le_sum fun _ _ => by split <;> decide
@@ -216,10 +222,40 @@ theorem total_budget_le_of_arity_le {M : ℕ}
     gcongr
   rw [total_budget]
   refine (Nat.add_le_add reads (sum_extractCostBound_le n s d d)).trans ?_
-  refine (Nat.add_le_add le_rfl (Nat.add_le_add (Nat.mul_le_mul_left N per) final)).trans_eq ?_
-  change 3 * N + (N * (24 * (M * N) + 91 * N + 1) + (24 * N ^ 2 + 170 * N + 2)) =
-    (24 * M + 115) * N ^ 2 + 174 * N + 2
+  have width : W ≤ N := Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)
+  have relation : W * M = r * N := by
+    have pow : (s 0).val ≤ n :=
+      (Finset.single_le_sum (f := fun i => (s i).val) (fun _ _ => Nat.zero_le _)
+        (Finset.mem_univ 0)).trans
+        ((Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hprod)
+    unfold W N M
+    rw [Nat.mul_left_comm, pow_sub_mul_pow _ pow]
+  refine (Nat.add_le_add le_rfl (Nat.add_le_add (Nat.mul_le_mul_left W per) final)).trans ?_
+  change 3 * N + (W * (24 * (M * N) + 91 * N + 1) + (24 * N ^ 2 + 170 * N + 2)) ≤
+    (24 * r + 115) * N ^ 2 + 174 * N + 2
+  have bound : W * (24 * (M * N) + 91 * N + 1) ≤ 24 * (r * N) * N + N * (91 * N + 1) := by
+    rw [← relation, add_assoc, Nat.mul_add W]
+    exact Nat.add_le_add (le_of_eq (by ring)) (Nat.mul_le_mul_right _ width)
+  refine (Nat.add_le_add_left (Nat.add_le_add_right bound _) _).trans_eq ?_
   ring
+
+/-- With fold arities bounded by `M`, the total charge for a run grows at most quadratically
+in the initial domain size. The read budget contributes at most `3 * 2 ^ n` requests. -/
+theorem total_budget_le_of_arity_le {M : ℕ}
+    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) (hM : ∀ i, 2 ^ (s i).val ≤ M) :
+    CountCost.total (budget n s d) ≤ (24 * M + 115) * (2 ^ n) ^ 2 + 174 * 2 ^ n + 2 := by
+  apply total_budget_le_of_relative_arity s d hdom
+  exact fun i => (hM i).trans (Nat.le_mul_of_pos_right _ (by positivity))
+
+/-- A largest fold first gives one quadratic bound for all arities and all round counts.
+The remaining folds may occur in any order. -/
+theorem total_budget_le_of_first_max (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n)
+    (hfirst : ∀ i, s i ≤ s 0) :
+    CountCost.total (budget n s d) ≤ 139 * (2 ^ n) ^ 2 + 174 * 2 ^ n + 2 := by
+  apply total_budget_le_of_relative_arity s d (r := 1) hdom
+  intro i
+  rw [one_mul]
+  exact Nat.pow_le_pow_right two_pos (hfirst i)
 
 /-- A cubic in the initial domain size covers all fold arities. -/
 theorem total_budget_le (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) :
@@ -285,19 +321,21 @@ theorem length_prepareProgram (p : Path (prepareProgram ω s hs d WitOut)) :
   omega
 
 /-- One setup path and one extraction path together fit a quadratic in the initial
-domain size for any fixed arity bound. Each additional run can reuse the same program. -/
-theorem length_prepareProgram_add_length_program_le {M : ℕ}
-    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) (hM : ∀ i, 2 ^ (s i).val ≤ M)
+domain size when every fold arity is at most a fixed multiple of the first.
+Each additional run can reuse the same program. -/
+theorem length_prepareProgram_add_length_program_le {r : ℕ}
+    (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n)
+    (hratio : ∀ i, 2 ^ (s i).val ≤ r * 2 ^ (s 0).val)
     (points : PointAt ω) (p : Path (prepareProgram ω s hs d WitOut))
     (q : Path (withPoints ω s hs d points)) :
     Path.length (prepareProgram ω s hs d WitOut) p +
         Path.length (withPoints ω s hs d points) q ≤
-      (24 * M + 115) * (2 ^ n) ^ 2 + 180 * 2 ^ n := by
+      (24 * r + 115) * (2 ^ n) ^ 2 + 180 * 2 ^ n := by
   obtain rfl := PointAt.eq_direct ω points
   have h := length_program_le ω s hs d q
   rw [← total_budget] at h
   unfold program at h
-  have := h.trans (total_budget_le_of_arity_le s d hdom hM)
+  have := h.trans (total_budget_le_of_relative_arity s d hdom hratio)
   rw [length_prepareProgram]
   have hn : n < 2 ^ n := Nat.lt_two_pow_self
   omega

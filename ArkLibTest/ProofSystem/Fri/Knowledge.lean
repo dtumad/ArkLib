@@ -17,6 +17,7 @@ import Mathlib.Algebra.Field.ZMod
 import ArkLib.ProofSystem.Fri.UniformFiatShamir
 import ArkLib.ProofSystem.Fri.ReadOptimality
 import ArkLib.ProofSystem.Fri.LogOptimality
+import ArkLib.ProofSystem.Fri.ScheduleOrder
 
 /-!
 # Tests for the FRI extractor and FRI knowledge soundness
@@ -39,7 +40,7 @@ the error is below `7 / 10`. The checks were produced with Codex.
 4. The extractor as a measured program (`extractProgram`). On the words of items 1 to 3 it returns
    `extractPolynomial`, and its charge fits the budget `extractCostBound` at every kind of
    instruction. With the change at `domain 1`, the check of position `1` stops at its failing fold
-   check at level `0`, and the scan stops after position `4`. The packaged program
+   check at level `0`. Position `4` passes by reusing the check at `0`. The packaged program
    `extractBudgetedProgram` returns `extractPolynomial` on the input `(w, α, q)`.
 5. `extractPolynomial_spec`, `fri_rbrKnowledgeSoundness` and the main statements of
    `ExtractionCost.lean` depend only on the standard axioms, and `fri_rbrKnowledgeSoundness`
@@ -343,7 +344,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
 
 -- With the change at `domain 1`, position `1` fails its fold check at level `0`. Its check stops
 -- there and costs that one fold check, while the check of position `0` costs both fold checks.
--- The scan keeps `0, 2, 3, 4` and stops: it costs the checks of the positions `0, …, 4`.
+-- The scan keeps `0, 2, 3, 4`. It checks only `0, …, 3` because `4` has the same checks as `0`.
 /-- info: (false, true, true, true) -/
 #guard_msgs in
 #eval
@@ -354,7 +355,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
       costKinds.map (foldCheckCharge w 0 0 + foldCheckCharge w 0 1),
     costKinds.map (profileArithmetic
         (scanProgram domain schedule scheduleFits 1 w finalStmt.1 finalStmt.2)).2 ==
-      costKinds.map (((List.finRange (2 ^ 3)).take 5).map (positionCharge w)).sum)
+      costKinds.map (((List.finRange (2 ^ 3)).take 4).map (positionCharge w)).sum)
 
 -- The packaged program, run on the input `(w, α, q)`, returns `extractPolynomial`.
 /-- info: true -/
@@ -538,7 +539,7 @@ open PFunctor FreeM
 
 -- The schedule has two binary folds, four coefficients in the interpolant and sixteen
 -- input reads. The schedule-specific estimate is sharper than the general arity bound.
-example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 5506 := by
+example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 3294 := by
   rw [Extraction.total_budget]
   exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 schedule 1 1) _).trans_eq
     (by decide)
@@ -547,14 +548,14 @@ example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 11826 := by
   exact (Extraction.total_budget_le_of_arity_le schedule 1 (n := 3) (M := 2)
     (by decide) (by decide)).trans_eq (by decide)
 
--- Switching the order of a binary and a four-way fold preserves the arithmetic estimate.
--- Folding by four first saves two reads from the intermediate word.
-example : CountCost.total (Extraction.budget 3 ![1, 2] 1) ≤ 9218 := by
+-- Folding by four first halves the number of representatives and saves two word reads.
+-- The cap on the final interpolation is unchanged.
+example : CountCost.total (Extraction.budget 3 ![1, 2] 1) ≤ 6066 := by
   rw [Extraction.total_budget]
   exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![1, 2] 1 1) _).trans_eq
     (by decide)
 
-example : CountCost.total (Extraction.budget 3 ![2, 1] 1) ≤ 9216 := by
+example : CountCost.total (Extraction.budget 3 ![2, 1] 1) ≤ 4488 := by
   rw [Extraction.total_budget]
   exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![2, 1] 1 1) _).trans_eq
     (by decide)
@@ -1170,6 +1171,37 @@ example :
   simp only [E, SRExtractor.toNARG, missing, FoldLog.extractor] at bad
   erw [OracleComp.pure_inj] at bad
   cases bad
+
+end
+
+/-! ## Ordering the same folds -/
+
+section
+
+open Extraction PFunctor FreeM
+
+-- Descending order saves two word reads. The scan also checks two representatives
+-- instead of four. Neither comparison requires selecting a transcript.
+example (e : Equiv.Perm (Fin 2)) :
+    Extraction.budget 3 (![1, 2] ∘ Tuple.sortDesc (![1, 2] : Fin 2 → ℕ+)) 1 ≤
+      Extraction.budget 3 (![1, 2] ∘ e) 1 :=
+  budget_sortDesc_le 3 _ 1 e
+
+-- The missing fit condition would make the equality criterion false. Both later
+-- exponents saturate at zero in this one-bit domain.
+example :
+    wordReads 1 ![2, 1] = wordReads 1 ![1, 2] ∧
+    wordReads 3 ![2, 1] < wordReads 3 ![1, 2] := by
+  decide +kernel
+
+-- Reordering program budgets does not compare paths through different protocols.
+-- The sorted schedule can be computed from its entries alone.
+/-- info: ([2, 1], 10, 12) -/
+#guard_msgs in
+#eval
+  let s : Fin 2 → ℕ+ := ![1, 2]
+  let t := s ∘ Tuple.sortDesc s
+  ((List.finRange 2).map (fun i => (t i).val), wordReads 3 t, wordReads 3 s)
 
 end
 

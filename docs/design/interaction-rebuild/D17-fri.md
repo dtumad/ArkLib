@@ -734,22 +734,28 @@ and `OracleVerifier.appendKnowledgeStateFunction`, each with a local boundedness
 
 - **Running time.** The operation counts in sections 8.7–8.9 leave the per-round time
   bound of BCFW25 Definition 4.2 open.
-- **Extraction cost.** The extractor runs at most `2 ^ n` position checks, each of `k + 1` fold
-  checks, and one interpolation on at most `D` nodes. The scan holds at most `D` positions at a
-  time (`takeFilterFin`). `ExtractionCost.lean` gives the extractor, scan and interpolation
+- **Extraction cost.** The measured program tests at most `W = 2 ^ (n - s 0)` positions,
+  one per fiber of the first fold. Equal first fold indices give equal later indices.
+  All the checks therefore agree within a fiber, even for inconsistent words
+  (`foldConsistent_eq_of_first_eq`). The program scans the first block of `W` positions
+  in order and stops if `D` pass. It repeats the passing offsets in subsequent blocks
+  up to the same cap. This recovers exactly the ordered list of the original scan
+  (`liftPositions_eq`). The individual word values at those positions still enter the
+  interpolation separately. Index arithmetic and list operations have no charge here.
+  `ExtractionCost.lean` gives the extractor, scan and interpolation
   together, as a program over `CompPoly.ArithmeticSpec F` (`extractProgram`). Each fold check
   interpolates the word at the `2 ^ s i` fiber points with `interpolateNodal`, evaluates the
   interpolant at `α i` by Horner's method and makes one equality test. The program returns
   `extractPolynomial` (`profileArithmetic_extractProgram_fst`).
   - *Budget.* For a final polynomial of at most `e` coefficients, the program's instructions on
     every execution path are at most `extractCostBound n s d e` for each kind
-    (`profileArithmetic_extractProgram_le`). This budget charges every position all `k + 1` fold
+    (`profileArithmetic_extractProgram_le`). The budget charges each representative all `k + 1` fold
     checks. It charges the final interpolation `nodalInterpolationProfileBoundUpTo D`, the
     componentwise maximum of `nodalInterpolationProfileBound` over at most `D` nodes, because that
     bound is not monotone in the number of nodes. No single node count need maximize every
     coordinate: at `D = 4` the maximum of `add` comes from four nodes and the maximum of `eq` from
     three. The additions, subtractions, multiplications, inversions and equality tests of the
-    budget are each at most `2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2`, where `M`
+    budget are each at most `W * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2`, where `M`
     is a common upper bound on the fiber sizes `2 ^ s j` (`extractCostBound_le`). The term
     `8 * D ^ 2` budgets the final interpolation through the cap `D` on the number of kept
     positions.
@@ -811,7 +817,7 @@ instruction set, with costs in `CompPoly.ArithmeticCost`.
   the extraction along the transcript (`run_friMeasuredStages`) and its budget is at most
   `extractCostBound n s d d` (`programAlong_budget_friMeasuredStages_le`). Its additions,
   subtractions, multiplications, inversions and equality tests are each at most
-  `2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * (2 ^ (∑ j, s j) * d) ^ 2`, where `M` is a
+  `W * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * (2 ^ (∑ j, s j) * d) ^ 2`, where `M` is a
   common upper bound on the fiber sizes `2 ^ s j`, as in section 8.6
   (`programAlong_budget_friMeasuredStages_le_closedForm`).
 - **Measured composition.** `ArkLib/Interactive/Security/Composition/MeasuredStages.lean` composes
@@ -917,6 +923,22 @@ the sum of all thirteen counts by `24 * N ^ 3 + 115 * N ^ 2 + 174 * N + 2`.
 For fold arities `2 ^ (s i) ≤ M`, `Extraction.total_budget_le_of_arity_le` gives
 `(24 * M + 115) * N ^ 2 + 174 * N + 2`. These bounds use the domain cardinality.
 `Extraction.familyPolyCost_program` packages the cubic for families of native programs.
+
+A quadratic estimate also holds when the arities grow. Let `A` be the first arity
+and suppose each arity is at most `r * A`. The scan tests at most `N / A`
+representatives. Their number cancels the factor `A` in the bound on the sum of
+squared arities. `Extraction.total_budget_le_of_relative_arity` bounds all thirteen
+counts together by `(24 * r + 115) * N ^ 2 + 174 * N + 2`. Including setup, the
+bound on the combined path length is `(24 * r + 115) * N ^ 2 + 180 * N`.
+
+Among permutations of fixed folds, a largest fold first gives `r = 1` and minimizes
+all nine arithmetic bounds. Putting the arities in nonincreasing order also minimizes
+the read counts. Larger early folds shrink the intermediate words.
+[`Extraction.budget_sortDesc_le`](../../../ArkLib/ProofSystem/Fri/ScheduleOrder.lean)
+proves both comparisons. When the sum of fold exponents fits in `n`, a permutation
+of a nonincreasing schedule ties its total budget exactly when the arity sequence
+is unchanged. These comparisons concern bounds on declared work. A new order can
+change the protocol, its error and which checks actually run.
 
 ### 8.9 Extraction from verifier logs
 

@@ -56,7 +56,8 @@ def arithmeticCounts : ArithmeticCost →+ Cost where
   map_zero' := by ext (i | i) <;> rfl
   map_add' _ _ := by ext (i | i) <;> rfl
 
-private theorem arithmeticCounts_mono : Monotone arithmeticCounts := by
+/-- Including the local arithmetic coordinates preserves pointwise inequalities. -/
+theorem arithmeticCounts_mono : Monotone arithmeticCounts := by
   intro a b hab i
   cases i with
   | inl => exact le_rfl
