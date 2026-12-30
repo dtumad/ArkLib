@@ -5,6 +5,7 @@ Authors: Alexander Hicks
 -/
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
+import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
 import Mathlib.Algebra.Field.ZMod
@@ -14,6 +15,7 @@ import Mathlib.Algebra.Field.ZMod
 
 Small immutable histories exercise the named measured extractor and its exact instruction counts.
 Arithmetic corner cases protect the pinned raw-array interpolation semantics.
+On a two-point domain the native extractor also runs on inputs differing by one read.
 -/
 
 namespace FriExtractorRuntime
@@ -281,8 +283,34 @@ def extractorChecks : IO Unit := do
     single.2 (.inr .domainRead) == 1 && single.2 (.inl .inv) == 0 &&
     single.2 (.inl .mul) == 0
 
+/-- A single fold over both points of the shifted domain. The verifier's query is fixed. -/
+private def uniformRun (w : F → F) (a : F) (q : CPolynomial F) :
+    Option (CPolynomial F) × Fri.Extraction.Cost :=
+  let hs : ∑ i, (schedule i : ℕ) ≤ 1 := by simp [schedule]
+  let A := Fri.Extraction.interface domain2 schedule hs 1 (l := 1) Unit
+  let code := Fri.Extraction.program domain2 schedule hs 1 (l := 1) Unit
+  A.runWithCost code
+    ⟨(Fin.elim0, fun _ => w), ⟨a, ⟨q, ⟨fun _ => 0, ⟨⟩⟩⟩⟩, ()⟩
+
+/-- The identity word interpolates to `X`. Changing any single answer changes the result. -/
+def uniformChecks : IO Unit := do
+  let (result, cost) := uniformRun id 0 0
+  check "native FRI reads the guard, coefficient, challenge and both word cells" fun _ =>
+    result == some CPolynomial.X && cost (.inl .guard) == 1 &&
+      cost (.inl .coefficient) == 1 && cost (.inl .challenge) == 1 && cost (.inl .word) == 2
+  check "native FRI detects a change at either point, the challenge or the coefficient" fun _ =>
+    (List.finRange 2).all (fun i =>
+      (uniformRun (fun x => if x = domain2 i then x + 1 else x) 0 0).1 == some 0) &&
+      (uniformRun id 1 0).1 == some 0 && (uniformRun id 0 1).1 == some 0
+  let (result, cost) := uniformRun id 0 CPolynomial.X
+  check "native FRI reads only the guard on an oversized polynomial" fun _ =>
+    result == some 0 && cost (.inl .guard) == 1 && cost (.inl .coefficient) == 0 &&
+      cost (.inl .challenge) == 0 && cost (.inl .word) == 0 &&
+      arithmeticKinds.all fun i => cost (.inr i) == 0
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
   FriExtractorRuntime.extractorChecks
+  FriExtractorRuntime.uniformChecks

@@ -550,6 +550,11 @@ audits concern the named definitions, with no whole-library machine-time or perf
 
 ## FRI integration
 
+The [native fixed program](../../ArkLib/ProofSystem/Fri/UniformKnowledgeSoundness.lean)
+charges reads of one guard bit and individual field elements before running the measured
+arithmetic extractor. The [FRI design](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)
+gives the read budget and the comparison with statement-indexed programs.
+
 Preserve [`knowledge_soundness_with`](../../ArkLib/ProofSystem/Fri/Spec/KnowledgeSoundness.lean)
 and its named `Extractor.extract`. The
 [program](../../ArkLib/ProofSystem/Fri/Spec/Extraction/Program.lean) already defines

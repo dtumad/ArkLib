@@ -26,6 +26,8 @@ The whole protocol is one `protocol` block that calls its rounds. The files are 
   `extractCostBound n s d d` (section 8.7).
 - `MeasuredKnowledgeSoundness.lean`: straight-line knowledge soundness of `fri` with the
   extractor of that state function, its program and its budget (section 8.7).
+- `ExtractionHistory.lean`, `ExtractionReads.lean` and `UniformKnowledgeSoundness.lean`
+  give one program for that extractor and bound its input reads and arithmetic (section 8.8).
 - `Batched/Protocol.lean`, `Batched/Completeness.lean`, `Batched/Soundness.lean` and
   `Batched/Knowledge.lean`: batched FRI, one block that runs the batching round and then `fri`,
   with its completeness, soundness and round-by-round knowledge soundness (section 9).
@@ -850,6 +852,57 @@ instruction set, with costs in `CompPoly.ArithmeticCost`.
   budget. With a final polynomial of two coefficients the guard fails, and it returns `0` with no
   instruction. The program of the straight-line extractor gives the same results, and
   `fri_nonAdaptiveKnowledgeSoundnessWithResources_le` instantiates on the fixture.
+
+### 8.8 One program for all inputs
+
+The program of section 8.7 can depend on the statement and transcript before counting starts.
+This distinction matters even for the same named extractor.
+[The regression test](../../../ArkLibTest/ProofSystem/Fri/UniformKnowledgeSoundness.lean)
+chooses a constant program containing the answer at each statement and transcript. This meets
+the contract of section 8.7 with budget zero, the same decoder and the same knowledge error.
+For one fold the fixed program must incur a nonzero charge on every input, even if we
+allow a different set of operations. On a lawful interface one free execution forces a
+constant result. The extractor distinguishes the all-zero and all-one examples.
+
+`Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources` proves the closed-form error
+of section 8.7 with [one program](../../../ArkLib/ProofSystem/Fri/UniformKnowledgeSoundness.lean)
+at fixed parameters. Only its handler receives the statement and transcript.
+`friStraightLineExtractor_run` identifies the extractor with guarded interpolation on the
+retained history for every transcript. To recover that result, the program reads one bit
+indicating whether the final polynomial has at most `d` coefficients. A failed guard returns
+the zero polynomial immediately. Otherwise it reads three kinds of field elements.
+
+- The first `d` coefficients of the final polynomial, padded with zeros.
+- The `k + 1` fold challenges.
+- Each committed word at every point of its own subdomain, including the initial word.
+
+The word count is `∑ i, 2 ^ (n - foldingPrefix s i.castSucc)`. Since each folding step at
+least halves the domain, this is less than `2 * 2 ^ n` (`Extraction.wordReads_lt`).
+`Extraction.runWithCost_reads` proves these counts for VCVio's instrumented execution.
+`Extraction.length_program_le` bounds the number of calls on every path by the sum of
+the four read budgets and the nine arithmetic budgets. Each instruction has unit price in
+one coordinate, so no call can escape this count.
+
+`extractProfile_congr` shows that agreement on those domains preserves the polynomial
+and every arithmetic count, including the effect of stopping a scan early.
+`Extraction.runWithCost_program` gives the exact result and cost. When the guard passes,
+the read vector adds to the actual arithmetic profile of `extractProgram` on the original
+words. The budget for that profile remains `extractCostBound n s d d`. The count excludes the handler's work to
+recover the history, the computation of domain and fiber points, and the searches in the
+local copies. There is no running-time bound.
+
+For one fold, consider the all-one word and final polynomial `1`. Changing the word to all
+zeros changes the extracted polynomial. So does changing the final polynomial to `1 + X^d`,
+even though all readable coefficients remain the same. The regression proves that every
+fixed program realizing this extractor on this interface must pay for both a word read
+and a guard read on the original input. Realization covers inconsistent transcripts too.
+
+On the eight-point fixture the executable program reads eight initial and four folded
+cells and incurs the same arithmetic charges as in section 8.7. The oversized final
+polynomial costs one guard read. The [compiled checks](../../../scripts/FriExtractorRuntime.lean)
+use a two-point domain. The identity word, challenge zero and final polynomial zero
+give `X`. Changing either word cell, the challenge or the constant coefficient in
+isolation gives zero.
 
 ## 9. Batched FRI
 
