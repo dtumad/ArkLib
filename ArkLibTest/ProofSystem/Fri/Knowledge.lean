@@ -968,6 +968,26 @@ example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
   have last := (oneFold_iff _ _ (Fin.last 1) 0).mp (pass 0 (Fin.last 1))
   simp at last
 
+-- At a fixed path, the handler still sees both challenges in the completed view.
+-- Vary all the query positions as well. Only two field challenges are read.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    let A := friSRInterface domain schedule scheduleFits 1 16 (WitOut := fun _ _ => Unit)
+    let x := (⟨oneInput, onePath, oneView a b zs, (), [], []⟩ :
+      SRExtractor.Input ([]ₒ : OracleSpec PEmpty.{1}) Input erased (fun _ _ => Unit))
+    let result := A.runWithCost (Extraction.program domain schedule scheduleFits 1) x
+    A.answer x (.inl (.challenge 0)) = a ∧ A.answer x (.inl (.challenge 1)) = b ∧
+      result.1 = some 1 ∧ result.2 (.inl .challenge) = 2 := by
+  intro A x result
+  refine ⟨rfl, rfl, ?_⟩
+  let h := extractionHistory schedule oneInput (oneTr a b zs)
+  have fit : (1 : CPolynomial (ZMod 17)).val.size ≤ 1 :=
+    CPolynomial.size_le_of_natDegree_lt _ (by rw [CPolynomial.natDegree_one]; decide)
+  have run : result = _ := Extraction.runWithCost_history domain schedule scheduleFits 1 h
+  rw [run]
+  simp only [h, oneHistory, guardedOne]
+  erw [ite_eq_left fit]
+  simp [Extraction.readBudget, Extraction.readCost, Extraction.arithmeticCounts]
+
 -- One fixed proof works for every choice of challenges and query positions. The erased
 -- verifier accepts the completed view, and the extractor recovers 1 from its verifier log.
 example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
