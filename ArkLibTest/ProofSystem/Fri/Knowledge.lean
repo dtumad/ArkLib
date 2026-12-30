@@ -11,6 +11,7 @@ import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -718,5 +719,102 @@ example : ∃ ε < (7 / 10 : ℝ≥0∞),
   obtain ⟨ε, small, h⟩ := uniform_error_lt
   exact ⟨ε, small,
     OracleVerifier.nonAdaptiveKnowledgeSoundnessWithUniformResources.toMeasured h⟩
+
+/-! ### Fiat–Shamir over the same eight-point domain -/
+
+open OracleSpec PFunctor FreeM
+
+private abbrev erased := (friProtocolSpec (ZMod 17) 3 1 16).toPlain
+
+private abbrev Input := (Fin 0 → ZMod 17) × (historySlot (ZMod 17) 0).bundle.Data
+
+private instance : DecidableEq Input :=
+  inferInstanceAs (DecidableEq ((Fin 0 → ZMod 17) × (Fin 1 → ZMod 17 → ZMod 17)))
+
+private def nodeEq {a : PlainPos} {next : PlainPoly.B a → ProtocolSpec}
+    (eq : DecidableEq (PlainPoly.B a)) (tail : ∀ b, DecidableEq (Node (next b))) :
+    DecidableEq (Node (.liftBind a next : ProtocolSpec)) :=
+  inferInstanceAs (DecidableEq (PUnit ⊕ ((b : PlainPoly.B a) × Node (next b))))
+
+-- The proof path contains two messages, a word and the terminal polynomial.
+-- The challenges have unit branches, including the vector of query positions.
+private instance : DecidableEq (ChallengeNode plainRoles erased) := by
+  letI : DecidableEq (Node erased) := by
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (ZMod 17 → ZMod 17))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (CPolynomial (ZMod 17)))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    exact inferInstanceAs (DecidableEq PEmpty)
+  exact inferInstanceAs (DecidableEq {n : Node erased // _})
+
+private def compiledDecoder (_ : Input) :
+    Extractor.OutputDecoder (roles := plainRoles) (protocol := ProtocolSpec.narg (Path erased))
+      (ProverOut := fun _ => Claim) Claim Unit where
+  claim _ out := some out
+  witness _ _ _ := some ()
+
+example (stmt : Input) (obs : Outcome plainRoles (ProtocolSpec.narg (Path erased))
+    (fun _ => Claim) Claim) :
+    (compiledDecoder stmt).judgement.valid Set.univ obs ↔ ∃ t, obs.2.2 = some t := by
+  constructor
+  · rintro ⟨t, h, _⟩
+    exact ⟨t, h⟩
+  · rintro ⟨t, h⟩
+    exact ⟨t, h, (), rfl, Set.mem_univ _⟩
+
+-- Two counted prover queries and sixteen sampled positions. The query vector is a single
+-- challenge. The verifier's three log lookups are charged separately from the two reads of
+-- fold challenges in the FRI extractor.
+private theorem compiledError_lt :
+    friSRError domain schedule 1 16 (1 / 8) (5 / 16) 2 < 19 / 20 := by
+  have q : ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 16 ≤
+      ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_coe_nnreal]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hi : (⨆ j, (foldingError (ω := domain) schedule 1 (1 / 8) j : ℝ≥0∞)) ≤
+      ((4 / 17 : ℝ≥0) : ℝ≥0∞) := by
+    apply iSup_le
+    intro i
+    fin_cases i
+    · exact foldingError_zero_le
+    · exact foldingError_one_le.trans (ENNReal.coe_le_coe.mpr
+        (div_le_div_of_nonneg_right (by norm_num) (by positivity)))
+  have m := max_le hi (q.trans (ENNReal.coe_le_coe.mpr
+    ((div_le_div_iff₀ (by norm_num) (by norm_num)).mpr (by norm_num))))
+  simp only [friSRError, Nat.cast_ofNat]
+  rw [Fin.sum_univ_two]
+  refine (add_le_add (mul_le_mul_right m _)
+    (add_le_add (add_le_add foldingError_zero_le foldingError_one_le) q)).trans_lt ?_
+  rw [show (2 : ℝ≥0∞) = ((2 : ℝ≥0) : ℝ≥0∞) by norm_num,
+    ← ENNReal.coe_mul, ← ENNReal.coe_add, ← ENNReal.coe_add, ← ENNReal.coe_add,
+    ← ENNReal.ofReal_coe_nnreal,
+    ENNReal.ofReal_lt_iff_lt_toReal (by positivity)
+      (ENNReal.div_lt_top (by simp) (by simp)).ne]
+  norm_num
+
+private def keyed : ℕ ⊕ (PEmpty.{1} ⊕ (Input × ChallengeNode plainRoles erased)) → Prop
+  | .inr (.inr _) => True
+  | _ => False
+
+private instance : DecidablePred keyed := by
+  rintro (_ | _ | _)
+  · exact isFalse id
+  · exact isFalse id
+  · exact isTrue trivial
+
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        (proximityRelation domain schedule 1 (5 / 16)) Set.univ compiledDecoder
+        (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+          (DecodedWit := Unit)).toNARG ε
+        (FiatShamir.extractorProgram (Extraction.readCost .challenge)
+          (friSRProgram domain schedule scheduleFits 1 16))
+        (fun _ _ => 3 • Extraction.readCost .challenge + Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithResources domain schedule
+    scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder (fun _ => trivial)⟩
 
 end Fri.KnowledgeTest

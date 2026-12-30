@@ -1110,6 +1110,7 @@ public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.BadKey
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Charge
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound.Trace
 public import ArkLib.Interactive.Security.StateRestoration.Salt
+public import ArkLib.Interactive.Security.StateRestoration.Uniform
 public import ArkLib.Interactive.Security.UnboundedExtraction
 public import ArkLib.Interactive.Security.UniformKnowledgeSoundness
 public import ArkLib.Interactive.Security.ZeroKnowledge
@@ -1336,6 +1337,7 @@ public import ArkLib.ProofSystem.Fri.ExtractionHistory
 public import ArkLib.ProofSystem.Fri.ExtractionReads
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
+public import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 public import ArkLib.ProofSystem.Fri.Projection

@@ -230,34 +230,21 @@ Complete execution still needs bounds on intermediate sizes and on the cost of c
 FRI is a concrete client: `ArkLib/ProofSystem/Fri/MeasuredKnowledge.lean` defines
 `Fri.friMeasuredStages` and `Fri.friMeasuredKnowledgeStateFunction`, proves that the composed
 program computes `extractAlong` (`Fri.run_friMeasuredStages`) and bounds its cost by
-`extractCostBound n s d d` (`Fri.programAlong_budget_friMeasuredStages_le`). The other native
-clients are acceptance fixtures. The measured straight-line theorems
+`extractCostBound n s d d` (`Fri.programAlong_budget_friMeasuredStages_le`).
+The measured straight-line theorems
 (`Verifier.nonAdaptiveKnowledgeSoundnessWithResources_of_rbrKnowledgeSoundnessUsing`, its oracle and
 Choreo forms) bound the stage programs by one common step bound per move, and so do the measured
 state-restoration and Fiat–Shamir theorems
 (`Verifier.srKnowledgeSoundnessWithResources_of_rbrKnowledgeSoundness`,
 `Verifier.fiatShamir_knowledgeSoundnessWithResources_of_rbrKnowledgeSoundness`). The oracle form
 gives FRI's end-to-end measured knowledge soundness
-(`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). One piece remains open: measured
-state-restoration and Fiat–Shamir knowledge for FRI. FRI's round-by-round knowledge soundness
-(`Fri.fri_rbrKnowledgeSoundness`) and its stage programs exist. A measured form of
-`Choreo.srKnowledgeSoundness_of_rbrKnowledgeSoundness` can use the plain image of the supplied
-oracle state function. `OracleProtocolSpec.rbrKnowledgeSoundnessUsing_toPlain_iff` transfers the
-existence of a bounded state function. For a particular extractor, `Choreo/KnowledgeToPlain.lean`
-supplies `KnowledgeStateFunction.toPlain`, `locallyBounded_toPlain` and `extractAlong_toPlain`.
-`toPlain` needs a leaf map `leaf` with `K.extractAlong x tr w = some (leaf x tr w)` for every
-input, transcript and output witness (`hleaf`), rejected transcripts included. Local boundedness
-does not give this equation, since the root map may return `none`, so a FRI proof has to show
-that its oracle state function extracts on every transcript. With that equation,
-`Choreo.toPlain_srKnowledgeSoundnessWithResources` (`Choreo/MeasuredFiatShamir.lean`) gives the
-measured transfer. Its other premises are the agreement of the measured and the plain extractor
-(`agree`), local boundedness, the stage budget, the move bound and the keyed-query counting
-proof. It takes no output-validity premise: the state functions and the game share one output
-relation. The cost proof can then run the
-original oracle stage programs at `p.ofPlainTranscript tr`, with no transport of measured stages.
-The world and sampler facts are already public
-(`OracleVerifier.toPlain_validAcceptance_iff_ofPlainTranscript`,
-`Choreo.prEvent_challengeQueryImpl_toPlain`). Legacy tree/escape resource scoping is another
+(`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`).
+`Fri.fri_toPlain_srKnowledgeSoundnessWithResources` uses the same guarded interpolation
+and charges the input reads as well. The
+[compiled extractor](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)
+adds a keyed lookup per challenge to reconstruct the completed view.
+
+Legacy tree/escape resource scoping is another
 priority; obtaining a tree and producing an escape remain separate from processing it.
 
 [knowledge-composition]: 03-adversarial-oracle-execution.md#6-extractors-and-knowledge-composition

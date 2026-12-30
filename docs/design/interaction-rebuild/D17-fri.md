@@ -910,6 +910,24 @@ use a two-point domain. The identity word, challenge zero and final polynomial z
 give `X`. Changing either word cell, the challenge or the constant coefficient in
 isolation gives zero.
 
+### 8.9 Extraction from verifier logs
+
+[`MeasuredFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean)
+proves `fri_toPlain_srKnowledgeSoundnessWithUniformResources`. The code of section 8.8
+is fixed before the statement, path, completed view, decoded witness and logs are
+known. Only the handler sees them. In FRI it answers requests from the statement
+and completed view, ignoring the other inputs. Specializing the handler gives
+`fri_toPlain_srKnowledgeSoundnessWithResources`. For an adaptive prover
+making at most `Q` counted queries, `friSRError` adds `Q` times the largest round error
+to the closed-form error of section 8.7. Every keyed challenge query must count.
+
+The extractor in `fri_toPlain_fiatShamir_knowledgeSoundnessWithResources` meets
+the same error bound in the random oracle model. It reconstructs the completed
+view with up to `k + 2` extra keyed lookups, including the vector of query
+positions as one reply. The cost excludes searching the log and supplying
+the answers. On the eight-point example with sixteen query positions and at
+most two counted prover queries, the error bound is below 19/20.
+
 ## 9. Batched FRI
 
 Batched FRI tests `m + 1` words at once. The verifier sends a uniform seed `x : S`, and FRI runs

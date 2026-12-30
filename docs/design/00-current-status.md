@@ -50,12 +50,10 @@ The round-by-round theorems imply non-adaptive knowledge soundness. A test appli
 `Spartan.spartan_nonAdaptiveKnowledgeSoundness` applies
 `OracleVerifier.nonAdaptiveKnowledgeSoundness_of_rbrKnowledgeSoundness_le` to the whole protocol.
 `Spartan.spartan_nonAdaptiveKnowledgeSoundnessWithExtractor` also identifies the extractor.
-What remains open: no protocol under
-`ArkLib/ProofSystem/` instantiates the state-restoration certificates, and no protocol other than
-FRI (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`) proves measured straight-line knowledge
-soundness. There is no interaction-layer rewinding extractor. The state-restoration and
-Fiat–Shamir knowledge theorems have measured forms ([below](#interaction-layer-security)), which no
-protocol instantiates yet. The interaction-layer state-restoration game adds no salt of its own,
+FRI also has measured state-restoration and Fiat–Shamir knowledge soundness
+([D17, section 8.9](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)).
+There is no interaction-layer rewinding extractor.
+The interaction-layer state-restoration game adds no salt of its own,
 and the former game with a separate prover-chosen salt field per round has no dedicated theorem
 now (see
 [below](#interaction-layer-security)).
@@ -229,8 +227,9 @@ its error (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). The error is a
 one program across all inputs. It charges a guard, final coefficients, challenges and fewer
 than twice the initial domain size in word reads, in addition to the arithmetic budget
 ([D17, section 8.8](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)).
-[`Choreo.toPlain_srKnowledgeSoundnessWithResources`](../../ArkLib/Interactive/Choreo/MeasuredFiatShamir.lean)
-gives a measured state-restoration transfer. Its application to `fri` remains open.
+The same budget applies to state restoration
+(`Fri.fri_toPlain_srKnowledgeSoundnessWithResources`). After Fiat–Shamir, reconstructing the
+view adds up to `k + 2` keyed lookups (`Fri.fri_toPlain_fiatShamir_knowledgeSoundnessWithResources`).
 
 Batched FRI on the interaction layer is in `ArkLib/ProofSystem/Fri/Batched/`
 ([D17, section 9](interaction-rebuild/D17-fri.md#9-batched-fri), #1737). The block `batchedFri`

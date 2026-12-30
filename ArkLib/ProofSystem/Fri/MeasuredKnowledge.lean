@@ -90,7 +90,9 @@ to the final polynomial and to its length is not charged in `ExtractionCost.lean
   `Choreo.toPlain_srKnowledgeSoundnessWithResources` and
   `Choreo.toPlain_fiatShamir_knowledgeSoundnessWithResources`
   (`ArkLib.Interactive.Choreo.MeasuredFiatShamir`). WHIR instantiates it
-  (`Whir.whir_srKnowledgeSoundnessWithResources`). FRI does not instantiate it yet.
+  (`Whir.whir_srKnowledgeSoundnessWithResources`). FRI uses
+  `Choreo.toPlain_srKnowledgeSoundnessWithExtractor` and bounds the reads and arithmetic of a
+  fixed program separately (`MeasuredFiatShamir.lean`).
 
 ## References
 
