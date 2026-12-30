@@ -10,6 +10,7 @@ public import PolyFun.PFunctor.Dynamical.DynComputation.Iterate
 public import PolyFun.PFunctor.Free.Cost.Count
 import all ArkLib.ToCompPoly.Univariate.ArithmeticNodalInterpolation
 import PolyFun.PFunctor.Free.Path.Charge
+import VCVio.OracleComp.Coinductive.Machine
 
 /-!
 # Running counted arithmetic on a machine
@@ -22,7 +23,8 @@ one round, including metadata ticks. Returning a value takes no fuel.
 Its state holds the input, a counter, the phase and at most two temporary field elements.
 It implements the measured `evalRawHorner` used in interpolation and FRI. This equality
 includes the position of every metadata request. A run on `n` coefficients needs exactly
-`4 * n + 1` rounds, including when coefficients vanish.
+`4 * n + 1` rounds, including when coefficients vanish. With less fuel the run returns
+`none` and spends every available round (`Arithmetic.Horner.execute_fuel`).
 
 A round is a step in PolyFun's interaction model. It treats an indexed read and a field
 operation as primitives. The bound excludes input loading, the implementation of each
@@ -72,6 +74,27 @@ theorem run_eq_map_some_iff_profileArithmetic
   rw [DynComputation.run, DynComputation.unroll_eq_map_some_iff]
   exact (and_iff_right (implements i)).trans (isTotalRollBound_iff_profileArithmetic _ _)
 
+private theorem sum_cost_log (l : QueryLog (ArithmeticSpec F)) :
+    ∑ j, (l.map fun e => arithmeticCost e.1).sum j = l.length := by
+  induction l with
+  | nil => simp
+  | cons e l ih =>
+    rw [List.map_cons, List.sum_cons, List.length_cons]
+    simp only [Pi.add_apply, Finset.sum_add_distrib, ih]
+    simp [arithmeticCost, add_comm]
+
+/-- For any implementation of a counted arithmetic program, the result and the total number of
+charged requests at arbitrary fuel. A cutoff consumes every available round. -/
+theorem profileArithmetic_run
+    {M : DynComputation (ArithmeticSpec F).toPFunctor I R}
+    {p : I → OracleComp (ArithmeticSpec F) R} (h : M.Implements p) (k : ℕ) (i : I) :
+    let run := profileArithmetic (M.run k i)
+    let cost := ∑ j, (profileArithmetic (p i)).2 j
+    (run.1, ∑ j, run.2 j) =
+      (if cost ≤ k then some (profileArithmetic (p i)).1 else none, min k cost) := by
+  dsimp only [profileArithmetic, arithmeticMeasured]
+  rw [h.runAdd_eq_take_runLog, runAdd_withAddCost_eq_runLog]
+  simp only [sum_cost_log, List.length_take]
 end Profile
 
 namespace Arithmetic.Horner
@@ -227,6 +250,17 @@ theorem execute_of_le {k : ℕ} (h : 4 * p.size + 1 ≤ k) :
   rw [profileArithmetic_map, profileArithmetic_map]
   exact Prod.ext (congrArg some (profileArithmetic (evalRawHorner p x)).1.property)
     (funext (profileArithmetic_evalRawHorner p x))
+
+/-- The actual controller at every fuel, including the case of a partial run. -/
+theorem execute_fuel (k : ℕ) :
+    let run := execute p x k
+    (run.1, ∑ j, run.2 j) = (if 4 * p.size + 1 ≤ k then some (Raw.eval x p) else none,
+      min k (4 * p.size + 1)) := by
+  rw [execute_eq_profile]
+  have run := profileArithmetic_run implements_evalRawHorner k (p, x)
+  simp only [profileArithmetic_map, profileArithmetic_evalRawHorner, sum_linearPassProfile,
+    (profileArithmetic (evalRawHorner p x)).1.property] at run
+  exact run
 
 end Arithmetic.Horner
 end CompPoly

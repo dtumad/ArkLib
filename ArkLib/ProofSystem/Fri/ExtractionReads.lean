@@ -387,79 +387,101 @@ def readBudget : Cost :=
   readCost .guard + ((d : ℕ) • readCost .coefficient +
     ((k + 1) • readCost .challenge + wordReads n s • readCost .word))
 
-section
-variable {P : PFunctor.{0, 0}} {α : Type} {c : P.A → Cost}
+/-! ## Charging individual addresses -/
 
-private theorem charge_lift (a : P.A) (p : Path (FreeM.lift (P := P) a)) :
-    Path.charge c (FreeM.lift a) p = c a := by
-  rcases p with ⟨_, _⟩
-  exact add_zero _
+namespace Request
 
-/-- If every path through each entry has the same price, the price of reading the
-whole vector is the sum of those prices, independently of the answers. -/
-private theorem charge_ofFnM {n : ℕ} (f : Fin n → FreeM P α) (B : Fin n → Cost)
-    (hf : ∀ i (p : Path (f i)), Path.charge c (f i) p = B i) :
-    ∀ p : Path (Vector.ofFnM f), Path.charge c (Vector.ofFnM f) p = ∑ i, B i := by
-  induction n with
-  | zero =>
-    rw [Vector.ofFnM_zero]
-    simp [Path.charge_pure]
-  | succ n ih =>
-    rw [Vector.ofFnM_succ, Fin.sum_univ_castSucc]
-    intro p
-    erw [Path.charge_splitBind, ih _ _ (fun i => hf i.castSucc), Path.charge_splitBind,
-      hf, Path.charge_pure, add_zero]
+variable {n : ℕ} {s : Fin (k + 1) → ℕ+} {d : ℕ+}
 
-end
+/-- The requests are one guard, the low coefficients, the challenges and the disjoint
+union of all word positions. -/
+def equiv : (Unit ⊕ Fin d ⊕ Fin (k + 1) ⊕
+    Σ i : Fin (k + 1), Fin (2 ^ (n - foldingPrefix s i.castSucc))) ≃ Request n s d where
+  toFun
+    | .inl _ => .guard
+    | .inr (.inl i) => .coefficient i
+    | .inr (.inr (.inl i)) => .challenge i
+    | .inr (.inr (.inr ⟨i, j⟩)) => .word i j
+  invFun
+    | .guard => .inl ()
+    | .coefficient i => .inr (.inl i)
+    | .challenge i => .inr (.inr (.inl i))
+    | .word i j => .inr (.inr (.inr ⟨i, j⟩))
+  left_inv := by rintro (⟨⟩ | (_ | (_ | ⟨_, _⟩))) <;> rfl
+  right_inv := by intro r; cases r <;> rfl
 
-/-- A word costs exactly one field request per domain point, whatever the replies. -/
-theorem charge_readWord {F : Type} [Zero F] (i : Fin (k + 1)) (p : Path (readWord n s d F i)) :
-    Path.charge (readCost ∘ Request.kind) (readWord n s d F i) p =
-      2 ^ (n - foldingPrefix s i.castSucc) • readCost .word := by
-  let cost : (reads n s d F).A → Cost := fun r => readCost r.kind
-  have h := charge_ofFnM (P := reads n s d F) (c := cost)
+instance : Fintype (Request n s d) := Fintype.ofEquiv _ equiv
+
+/-- Sum a price function over the four classes of read. -/
+theorem sum_eq {C : Type*} [AddCommMonoid C] (c : Request n s d → C) :
+    ∑ t, c t = c .guard + ((∑ i, c (.coefficient i)) +
+      ((∑ i, c (.challenge i)) + ∑ i, ∑ j, c (.word i j))) := by
+  rw [← Equiv.sum_comp equiv, Fintype.sum_sum_type, Fintype.sum_unique, Fintype.sum_sum_type,
+    Fintype.sum_sum_type, Fintype.sum_sigma]
+  rfl
+
+end Request
+
+variable (n) in
+/-- The read budget is the cost of one visit to each address. -/
+theorem sum_readCost : ∑ t : Request n s d, readCost t.kind = readBudget n s d := by
+  rw [Request.sum_eq]
+  simp only [Request.kind, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    ← Finset.sum_smul]
+  rfl
+
+section Prices
+
+variable {C : Type*} [AddCommMonoid C] (c : Request n s d → C)
+
+omit [DecidableEq F] in
+private theorem charge_readWord (i : Fin (k + 1)) (p : Path (readWord n s d F i)) :
+    Path.charge c (readWord n s d F i) p = ∑ j, c (.word i j) := by
+  have h := Path.charge_ofFnM (P := reads n s d F) (c := c)
     (fun j => FreeM.lift (P := reads n s d F) (.word i j))
-    (fun _ => readCost .word) (fun j => charge_lift (P := reads n s d F) (c := cost) (.word i j))
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin] at h
+    (fun j => c (.word i j)) (fun j => Path.charge_lift (P := reads n s d F) (c := c) (.word i j))
+  simp only [Fin.sum_ofFn] at h
   unfold readWord
   erw [Path.charge_pullMap]
   exact h _
 
-/-- Every path pays for the guard. Its answer alone determines which other requests
-the program makes, even if the replies do not describe any possible FRI transcript. -/
+/-- Under any additive prices the guard decides between its own cost and the cost
+of visiting each address once. -/
+theorem charge_readInput_eq (points : PointAt ω) :
+    ∀ p : Path (readInput ω s d points), Path.charge c (readInput ω s d points) p =
+      let fits : Bool := p.1
+      if fits then ∑ r, c r else c .guard := by
+  have hq := Path.charge_ofFnM (P := reads n s d F) (c := c)
+    (fun j => FreeM.lift (P := reads n s d F) (.coefficient j))
+    (fun j => c (.coefficient j))
+    (fun j => Path.charge_lift (P := reads n s d F) (c := c) (.coefficient j))
+  have ha := Path.charge_ofFnM (P := reads n s d F) (c := c)
+    (fun j => FreeM.lift (P := reads n s d F) (.challenge j))
+    (fun j => c (.challenge j))
+    (fun j => Path.charge_lift (P := reads n s d F) (c := c) (.challenge j))
+  have hw := Path.charge_ofFnM (P := reads n s d F) (c := c) (readWord n s d F)
+    (fun i => ∑ j, c (.word i j))
+    (charge_readWord s d c)
+  simp only [Fin.sum_ofFn] at hq ha hw
+  rintro ⟨fits, p⟩
+  cases fits
+  · exact add_zero _
+  · change c .guard + Path.charge c (some <$> readTables ω s d points) p = ∑ r, c r
+    unfold readTables
+    erw [Path.charge_pullMap, Path.charge_splitBind, hq, Path.charge_splitBind, ha,
+      Path.charge_splitBind, hw, Path.charge_pure, add_zero, Request.sum_eq]
+
+end Prices
+
+/-- Each path pays for its guard and, when the guard succeeds, the retained tables. -/
 theorem charge_readInput (points : PointAt ω) :
     ∀ p : Path (readInput ω s d points),
       Path.charge (historyAccess ω s d points).cost (readInput ω s d points) p =
       let fits : Bool := p.1
       if fits then readBudget n s d else readCost .guard := by
-  let A := historyAccess ω s d points
-  have hq := charge_ofFnM (c := A.cost)
-    (fun j => FreeM.lift (P := reads n s d F) (.coefficient j))
-    (fun _ => readCost .coefficient)
-    (fun j => charge_lift (P := reads n s d F) (Request.coefficient j))
-  have ha := charge_ofFnM (c := A.cost)
-    (fun j => FreeM.lift (P := reads n s d F) (.challenge j))
-    (fun _ => readCost .challenge)
-    (fun j => charge_lift (P := reads n s d F) (Request.challenge j))
-  have hw := charge_ofFnM (c := A.cost)
-    (readWord n s d F)
-    (fun i => 2 ^ (n - foldingPrefix s i.castSucc) • readCost .word)
-    (charge_readWord s d)
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin] at hq ha
-  rw [← Finset.sum_smul] at hw
-  have cost : ∀ p : Path (readTables ω s d points),
-      readCost .guard + Path.charge A.cost (readTables ω s d points) p = readBudget n s d := by
-    unfold readTables
-    intro path
-    erw [Path.charge_splitBind, hq, Path.charge_splitBind, ha, Path.charge_splitBind,
-      hw, Path.charge_pure, add_zero]
-    rfl
-  rintro ⟨fits, p⟩
-  cases fits
-  · exact add_zero _
-  · change readCost .guard + Path.charge A.cost (some <$> readTables ω s d points) p = _
-    erw [Path.charge_pullMap]
-    exact cost _
+  intro path
+  rw [← sum_readCost]
+  exact charge_readInput_eq ω s d (fun r => readCost r.kind) points path
 
 theorem costAtMost_readInput (points : PointAt ω) :
     (historyAccess ω s d points).CostAtMost (readInput ω s d points) (readBudget n s d) := by

@@ -12,6 +12,7 @@ import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 import ArkLib.ProofSystem.Fri.DomainBudget
 import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
+import ArkLib.ProofSystem.Fri.RealizablePaths
 import Mathlib.Algebra.Field.ZMod
 import ArkLib.ProofSystem.Fri.UniformFiatShamir
 
@@ -1007,5 +1008,40 @@ example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
       (1 / 8) (5 / 16) oneInput (oneTr a b zs)
     rw [oneHistory, guardedOne] at value
     exact congrArg pure value
+
+/-! ## Realizing completed paths -/
+
+section
+
+open Extraction
+
+-- A bound on the observed vector suffices, even for the arithmetic after the reads.
+example (b : Cost) :
+    let A := interface domain schedule scheduleFits 1 (l := 16) (fun _ => Unit)
+    let code := program domain schedule scheduleFits 1
+    A.CostAtMost code b ↔ ∀ x, (A.runWithCost code x).2 ≤ b :=
+  costAtMost_program_iff domain schedule scheduleFits 1 (fun _ => inferInstance) b
+
+-- An empty witness family makes every bound on observed runs vacuous. The program
+-- still has a path with a guard read, since the requests do not depend on this family.
+example :
+    let A := interface domain schedule scheduleFits 1 (l := 16) (fun _ => Empty)
+    let code := program domain schedule scheduleFits 1
+    (∀ x, (A.runWithCost code x).2 ≤ 0) ∧ ¬ A.CostAtMost code 0 := by
+  refine ⟨fun x => Empty.elim x.out, fun h => ?_⟩
+  have bound : (interface domain schedule scheduleFits 1 (l := 16) (fun _ => Unit)).CostAtMost
+      (program domain schedule scheduleFits 1) 0 := h
+  let x : RunInput (ZMod 17) 3 1 16 (fun _ => Unit) :=
+    ⟨oneInput, oneTr 0 0 (fun _ => 0), ()⟩
+  have guard := bound.runWithCost_le x (.inl .guard)
+  rw [runWithCost_reads] at guard
+  simp [readBudget, readCost] at guard
+
+-- The positive-cap hypothesis is necessary even for the zero polynomial.
+example : (0 : CPolynomial (ZMod 17)).val.size ≤ 0 ∧
+    ¬ (0 : CPolynomial (ZMod 17)).natDegree < 0 := ⟨le_rfl, Nat.not_lt_zero _⟩
+
+end
+
 
 end Fri.KnowledgeTest

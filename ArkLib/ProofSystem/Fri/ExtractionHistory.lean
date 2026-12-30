@@ -126,4 +126,87 @@ theorem friStraightLineExtractor_run
       pure (some (guardedExtract ω s hs d (extractionHistory s stmt tr))) :=
   congrArg pure (friKnowledgeStateFunction_extractAlong ω s hs d (l := l) θ δ stmt tr)
 
+/-! ## Realizing histories by transcripts
+
+Each fold appends a challenge and a transmitted word. Removing their last entries
+constructs a preimage for any prescribed query-round input. If the guarded extractor
+returns a nonzero polynomial, some initial position passes every check. As the verifier
+allows repeated queries, it can accept that same history.
+-/
+
+/-- The query round can receive any history and any positions. -/
+theorem exists_queryRoundData (n l : ℕ) {k : ℕ} (s : Fin (k + 1) → ℕ+)
+    (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F) (q : CPolynomial F)
+    (zs : Fin l → Fin (2 ^ n)) :
+    ∃ stmt, ∃ tr : OracleTranscript (friProtocolSpec F n k l),
+      queryRoundData s stmt tr = (((α, q), w), zs) := by
+  let finalTr : OracleTranscript (finalProtocolSpec F) := ⟨α (Fin.last k), ⟨q, ⟨⟩⟩⟩
+  let queries : OracleTranscript (queryProtocolSpec n l) := ⟨zs, ⟨⟩⟩
+  let last : OracleTranscript ((finalProtocolSpec F).append fun _ => queryProtocolSpec n l) :=
+    Generic.Transcript.append (finalProtocolSpec F) (fun _ => queryProtocolSpec n l) finalTr queries
+  have onto (i : Fin k) (y : (Fin (i.val + 1) → F) × (historySlot F (i.val + 1)).bundle.Data) :
+      ∃ x t, (oracleAccepts (foldRound s i)).claim x t = y := by
+    rcases y with ⟨a, v⟩
+    change Fin (i.val + 2) → F → F at v
+    refine ⟨(Fin.init a, Fin.init v),
+      ⟨a (Fin.last i), ⟨v (Fin.last (i.val + 1)), ⟨⟩⟩⟩, ?_⟩
+    rw [oracleAccepts_claim, eval_foldRound]
+    dsimp only
+    rw [Fin.snoc_init_self, Fin.snoc_init_self]
+  obtain ⟨x, tr, eq⟩ := exists_repeatUpTail (T := fun i => Fin i → F)
+    (B := fun i => (historySlot F i).bundle) (W := fun _ => CPolynomial F)
+    (p := fun _ => foldProtocolSpec F) k (fun i => foldRound s i) onto (Fin.init α, w) last
+  refine ⟨x, tr, ?_⟩
+  rw [queryRoundData, eq]
+  exact Prod.ext (Prod.ext (Prod.ext (Fin.snoc_init_self _) rfl) rfl) rfl
+
+/-- Every choice of words, challenges and final polynomial arises at the query round.
+The transcript can contain arbitrary messages and need not be accepted. -/
+theorem exists_extractionHistory (n l : ℕ) {k : ℕ} (s : Fin (k + 1) → ℕ+)
+    (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F) (q : CPolynomial F) :
+    ∃ stmt, ∃ tr : OracleTranscript (friProtocolSpec F n k l),
+      extractionHistory s stmt tr = ((α, q), w) := by
+  obtain ⟨x, tr, h⟩ := exists_queryRoundData n l s w α q (fun _ => 0)
+  exact ⟨x, tr, congrArg Prod.fst h⟩
+
+/-- The extractor interpolates zero when no position passes every fold. -/
+theorem extractPolynomial_eq_zero_of_no_pass (w : Fin (k + 1) → F → F)
+    (α : Fin (k + 1) → F) (q : CPolynomial F)
+    (no : ∀ z, ¬ ∀ i, foldConsistent ω s hs w α q z i = true) :
+    extractPolynomial ω s hs d w α q = 0 := by
+  apply CPolynomial.toPoly_injective
+  rw [CPolynomial.toPoly_zero]
+  refine extractPolynomial_eq_of_eval_eq ω s hs d _ _ _ (by simp) ?_
+  intro z hz
+  exact (no z (Finset.mem_filter.mp
+    (mem_acceptingSet_of_mem_selectedPositions ω s hs d _ _ _ hz)).2).elim
+
+/-- Realize any history, choosing an accepting transcript whenever the guarded result is
+nonzero. A single passing position suffices for all queries because repetitions are allowed.
+This gives no lower bound on the probability of drawing that transcript. -/
+theorem exists_extractionHistory_accepting (l : ℕ) (w : Fin (k + 1) → F → F)
+    (α : Fin (k + 1) → F) (q : CPolynomial F) :
+    ∃ stmt, ∃ tr : OracleTranscript (friProtocolSpec F n k l),
+      extractionHistory s stmt tr = ((α, q), w) ∧
+      (guardedExtract ω s hs d ((α, q), w) ≠ 0 →
+        (oracleVerifier (fri ω s hs d l)).validAcceptance stmt tr Set.univ) := by
+  by_cases zero : guardedExtract ω s hs d ((α, q), w) = 0
+  · obtain ⟨x, tr, h⟩ := exists_extractionHistory n l s w α q
+    exact ⟨x, tr, h, fun nz => (nz zero).elim⟩
+  have fit : q.val.size ≤ d.val := by
+    by_contra bad
+    exact zero (ite_eq_right bad)
+  have deg := (CPolynomial.size_le_iff_natDegree_lt q d.pos).mp fit
+  obtain ⟨z, pass⟩ : ∃ z, ∀ i, foldConsistent ω s hs w α q z i = true := by
+    by_contra none
+    apply zero
+    rw [guardedExtract, ite_eq_left fit]
+    exact extractPolynomial_eq_zero_of_no_pass ω s hs d w α q (not_exists.mp none)
+  obtain ⟨x, tr, data⟩ := exists_queryRoundData n l s w α q (fun _ => z)
+  have hist : extractionHistory s x tr = ((α, q), w) := congrArg Prod.fst data
+  refine ⟨x, tr, hist, fun _ => ⟨((α, q), w), ?_, Set.mem_univ _⟩⟩
+  refine (decisionOn_eq_some_iff ω s hs d x tr _).mpr ⟨hist, deg, ?_⟩
+  rw [data]
+  exact fun _ => pass
+
 end Fri

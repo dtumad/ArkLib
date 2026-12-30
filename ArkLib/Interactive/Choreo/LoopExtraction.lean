@@ -42,6 +42,25 @@ def repeatUpTail : (n : ℕ) → {q : OracleProtocolSpec} →
     let u := Generic.Transcript.split (p n) (fun _ => q) t
     ((oracleAccepts (body (Fin.last n))).claim y u.1, u.2)
 
+/-- When each round can produce every next claim, every claim and transcript of the
+tail occur together for some input and transcript of the loop. -/
+theorem exists_repeatUpTail (n : ℕ) {q : OracleProtocolSpec}
+    (body : (i : Fin n) → T i →
+      Choreo .oracle (.base (B i)) (B (i + 1)) (W i) (W (i + 1)) (T (i + 1)) (p i))
+    (onto : ∀ (i : Fin n) (y : T (i.val + 1) × (B (i.val + 1)).Data),
+      ∃ x t, (oracleAccepts (body i)).claim x t = y)
+    (y : T n × (B n).Data) (tail : OracleTranscript q) :
+    ∃ x t, repeatUpTail n body x t = (y, tail) := by
+  induction n generalizing q with
+  | zero => exact ⟨y, tail, rfl⟩
+  | succ n ih =>
+    obtain ⟨v, t, step⟩ := onto (Fin.last n) y
+    obtain ⟨x, tr, h⟩ := ih (q := (p n).append fun _ => q) (fun i => body i.castSucc)
+      (fun i => onto i.castSucc) v (Generic.Transcript.append (p n) (fun _ => q) t tail)
+    refine ⟨x, tr, ?_⟩
+    erw [repeatUpTail, h]
+    simp only [Generic.Transcript.split_append, step]
+
 /-- When the loop body makes no checks, the tail at the recovered claim and transcript
 accounts for the entire evaluation, including its list of checks. -/
 theorem eval_repeatUp_of_no_checks (n : ℕ) {q : OracleProtocolSpec}

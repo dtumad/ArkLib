@@ -195,3 +195,9 @@ info: 'CompPoly.Arithmetic.Horner.run_eq_evalRawHorner_iff' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms CompPoly.Arithmetic.Horner.run_eq_evalRawHorner_iff
+
+open CompPoly Arithmetic Arithmetic.Horner in
+example {F : Type} [Field F] [DecidableEq F] (p : CPolynomial.Raw F) (x : F) :
+    let run := execute p x (4 * p.size)
+    (run.1, ∑ i, run.2 i) = (none, 4 * p.size) := by
+  simpa using execute_fuel p x (4 * p.size)

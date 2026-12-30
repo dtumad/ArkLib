@@ -1074,6 +1074,7 @@ public import ArkLib.Interactive.Security.MeasuredKnowledgeSoundness
 public import ArkLib.Interactive.Security.Model
 public import ArkLib.Interactive.Security.OutcomeCache
 public import ArkLib.Interactive.Security.ProgrammableOracle
+public import ArkLib.Interactive.Security.RealizablePaths
 public import ArkLib.Interactive.Security.RoundByRound.BadEvents
 public import ArkLib.Interactive.Security.RoundByRound.ChallengeBounds
 public import ArkLib.Interactive.Security.RoundByRound.Extraction
@@ -1341,6 +1342,7 @@ public import ArkLib.ProofSystem.Fri.Projection
 public import ArkLib.ProofSystem.Fri.Protocol
 public import ArkLib.ProofSystem.Fri.QueryCompleteness
 public import ArkLib.ProofSystem.Fri.QuerySoundness
+public import ArkLib.ProofSystem.Fri.RealizablePaths
 public import ArkLib.ProofSystem.Fri.RoundConsistency
 public import ArkLib.ProofSystem.Fri.Rounds
 public import ArkLib.ProofSystem.Fri.Soundness

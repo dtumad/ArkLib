@@ -7,6 +7,7 @@ module
 
 public import ArkLib.ProofSystem.Fri.ExtractionReads
 public import PolyFun.PFunctor.Free.Cost.Count
+public import VCVio.OracleComp.QueryTracking.RunFold
 
 /-!
 # Knowledge soundness of FRI with a fixed extractor program
@@ -26,7 +27,8 @@ recorded by VCVio's writer. The arithmetic counts agree with those on the origin
 
 `Extraction.prepareProgram` computes the public point table once for the handler and the
 arithmetic scan. The resulting function returns the same polynomial and charges as the
-program with direct evaluation. The setup profile is separate. The counts exclude traversing
+program with direct evaluation. Its vector of thirteen counters agrees with the writer
+by `Extraction.runWithPoints_eq`. The setup profile is separate. The counts exclude traversing
 the transcript, implementing the word oracles, trimming zero coefficients when copying the
 polynomial, index calculations, allocation and other work between operations. They give no
 bound on running time.
@@ -140,13 +142,48 @@ def withPoints (p : PointAt ω) :
 def program : FreeM (historyInterface ω s hs d).ops (Option (CPolynomial F)) :=
   withPoints ω s hs d (PointAt.direct ω)
 
-/-- Share the point table between the handler and the arithmetic computation. Preparing
-the history once avoids traversing the transcript for each input request. -/
-def runWithPoints (p : PointAt ω) : RunInput F n k l WitOut → Option (CPolynomial F) × Cost :=
-  let A := historyAccess ω s d p
-  let M := compute ω s hs d
-  let run := (A.withLocal M).runWithCost (withPoints ω s hs d p)
-  fun x => run (extractionHistory s x.stmt x.tr)
+/-- Give the four data reads and the nine local instructions distinct vector entries. -/
+private def counterSlot : Kind ↪ Fin 13 where
+  toFun
+    | .inl i => ⟨i.ctorIdx, by cases i <;> decide⟩
+    | .inr i => ⟨4 + i.ctorIdx, by cases i <;> decide⟩
+  inj' := by
+    rintro (i | i) (j | j)
+    all_goals cases i <;> cases j <;> decide
+
+private def counterKind : (historyInterface ω s hs d).ops.A → Kind :=
+  Sum.map Request.kind fun q => q.2.costKind
+
+/-- Share the point table between the handler and the arithmetic computation. Prepare the
+history once and accumulate all thirteen charges in one vector as the program runs. -/
+@[no_expose] def runWithPoints (p : PointAt ω) :
+    RunInput F n k l WitOut → Option (CPolynomial F) × Cost :=
+  let A := (historyAccess ω s d p).withLocal (compute ω s hs d)
+  let code := withPoints ω s hs d p
+  fun x =>
+    let y := extractionHistory s x.stmt x.tr
+    runCounts (QueryImpl.ofFn (spec := A.ops.B) (A.answer y)) counterSlot
+      (counterKind ω s hs d) code
+
+/-- The counters and the writer agree on both the result and every charge. -/
+theorem runWithPoints_eq (p : PointAt ω) :
+    runWithPoints ω s hs d WitOut p =
+      (interface ω s hs d WitOut).runWithCost (program ω s hs d) := by
+  obtain rfl := PointAt.eq_direct ω p
+  let A := interface ω s hs d WitOut
+  let kind := counterKind ω s hs d
+  have cost : (fun (q : A.ops.A) (i : Kind) => if i = kind q then 1 else 0) = A.cost := by
+    funext q i
+    rcases q with q | ⟨_, op⟩
+    · change (if i = .inl q.kind then 1 else 0) = readCost q.kind i
+      cases i <;> simp [readCost]
+    · change (if i = .inr op.costKind then 1 else 0) = arithmeticCounts (arithmeticCost op) i
+      cases i <;> simp [arithmeticCounts, arithmeticCost]
+  funext x
+  have h := runCounts_eq_withAddCost (QueryImpl.ofFn (spec := A.ops.B) (A.answer x))
+    counterSlot kind (program ω s hs d)
+  rw [cost] at h
+  exact h
 
 /-- Prepare the code and its read handler together. Apply the resulting function to
 each statement, transcript and witness. -/
@@ -160,9 +197,7 @@ theorem profile_prepareProgram :
     profileArithmetic (prepareProgram ω s hs d WitOut) =
       ((interface ω s hs d WitOut).runWithCost (program ω s hs d),
         PointAt.preparationCost n) := by
-  simp only [prepareProgram, profileArithmetic_map, PointAt.profile_prepare]
-  rw [PointAt.eq_direct ω (profileArithmetic (PointAt.prepare ω)).1]
-  rfl
+  simp only [prepareProgram, profileArithmetic_map, PointAt.profile_prepare, runWithPoints_eq]
 
 theorem charge_prepareProgram (p : Path (prepareProgram ω s hs d WitOut)) :
     Path.charge arithmeticCost (prepareProgram ω s hs d WitOut) p = PointAt.preparationCost n := by

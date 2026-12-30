@@ -366,7 +366,9 @@ home_page/            site assets and assembled website root
   justify copying its inputs. The arithmetic program indexes the copies by fiber address.
   `PointTable.lean` builds all levels of the domain using `ToCompPoly/Univariate/Geometric.lean`
   for the base row and squaring for each shorter row. `prepareProgram` shares these points
-  across runs and preserves the result and all thirteen counters. `DomainBudget.lean` counts
+  across runs and preserves the result and all thirteen counters. The vector implementation
+  agrees with the writer. `RealizablePaths.lean` shows when all completed paths occur on
+  actual inputs. `DomainBudget.lean` counts
   the setup separately and bounds each extraction in the initial
   domain size, cubically for arbitrary fold arity and quadratically for bounded arity.
   `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
@@ -411,7 +413,8 @@ home_page/            site assets and assembled website root
   routine and per-kind budget for final witness reconstruction.
   [HornerMachine](../../ArkLib/ToCompPoly/Univariate/HornerMachine.lean) implements the
   measured Horner evaluator with a counter and two temporary field values. Its fuel counts
-  requests to the arithmetic handler. The FRI runtime exercises both success and cutoff.
+  requests to the arithmetic handler. `execute_fuel` computes the result and total charge
+  for any fuel, including cutoffs. The FRI runtime exercises both success and cutoff.
   `RoundConsistency.lean` connects local checks to word folding. Generic persistent-event
   state functions, adaptive accumulation, and the acceptance-to-soundness bridge live in
   `OracleReduction/Security/{BadEvents,Accumulation,Acceptance}.lean`. These proofs use that

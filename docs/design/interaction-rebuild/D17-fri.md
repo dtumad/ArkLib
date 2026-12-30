@@ -878,9 +878,25 @@ one coordinate, so no call can escape this count.
 and every arithmetic count, including the effect of stopping a scan early.
 `Extraction.runWithCost_program` gives the exact result and cost. When the guard passes,
 the read vector adds to the actual arithmetic profile of `extractProgram` on the original
-words. The budget for that profile remains `extractCostBound n s d d`. The count excludes the handler's work to
-recover the history, the computation of domain and fiber points, and the searches in the
-local copies. There is no running-time bound.
+words. The budget for that profile remains `extractCostBound n s d d`. The arithmetic program reads the
+copies by domain index. `extractProgram_tables` proves that indexing gives the same
+sequence of operations as direct evaluation. Preparing all domain points once costs
+`5 * 2 ^ n + n - 4` instructions (`Extraction.length_prepareProgram`). The per-run
+count excludes that setup, the work to recover the history and the implementation
+of the table accesses. There is no running-time bound.
+
+Every completed path of this particular program occurs on a transcript, provided
+each transcript admits an output witness. Each address is read at most once and
+each arithmetic request has only one possible reply. The [realization proof](../../../ArkLib/ProofSystem/Fri/RealizablePaths.lean)
+builds a transcript even for an arbitrary array of low coefficients and either
+answer to the size test. Consequently, `Extraction.costAtMost_program_iff` identifies
+the worst-case bounds with the bounds on all instrumented runs. These include
+rejected transcripts. Without an available witness, the set of runs could be empty.
+
+`Extraction.runWithPoints_eq` identifies a vector of thirteen counters with the
+writer result in every coordinate. It also preserves the extracted polynomial.
+The point table can be prepared once and reused. Index arithmetic and the local
+cost of implementing a handler lie outside these counts.
 
 For one fold, consider the all-one word and final polynomial `1`. Changing the word to all
 zeros changes the extracted polynomial. So does changing the final polynomial to `1 + X^d`,
