@@ -47,6 +47,9 @@ home_page/            site assets and assembled website root
   The readable transcripts (`Readable.Transcript`, `Readable.OracleTranscript` and
   `Readable.ViewTranscript`) store each move as a value of its own type, and the readable provers
   and verifiers are stated on them. `ArkLibTest/Interactive/Readable.lean` shows them in use.
+  `Choreo/TranscriptSupport.lean` constructs a prover that sends the messages of any given
+  transcript. Under uniform challenges, valid acceptance on the transcript is equivalent to
+  positive probability of that transcript and valid acceptance under some prover.
   `Execution.lean` runs a verifier against an arbitrary prover and keeps rejection as a returned
   verdict. `Composition.lean` appends verifiers, provers and oracle routes. `Security/` has one
   file per security notion. `Model.lean` defines adversary models and the non-adaptive experiment.
