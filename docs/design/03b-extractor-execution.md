@@ -99,9 +99,19 @@ and declared code/data size must not be silently substituted for one another.
 
 ## Backend route and ownership
 
-VCVio/PolyFun already supplies backend-relative `IsOraclePPTBy`, `StrictPPTWitness` and quantitative
-realization interfaces. The concrete cslib backend is a single-tape Turing machine over Boolean
-strings; the word-class adapter does not supply an algebraic execution backend.
+[PolyFun](https://github.com/Verified-zkEVM/PolyFun/tree/82cc20d97ede5b8b38d4eaf36a9ce34614d511b1/PolyFun/Realizability)
+defines polynomial runs relative to a class of admissible steps. The realization includes a
+machine, a bound on the number of rounds and a bound on the size of reachable states.
+[VCVio's family interface](https://github.com/Verified-zkEVM/VCVio/blob/f245a817ec6f5b1ad38ac024786bdaedcb8cdfac/VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean)
+packs a family of programs into one such problem. With all answers allowed,
+`IsPolyRealizableWithSilentOn.exists_isTotalQueryBound` derives a polynomial query bound
+from a polynomial run. The converse fails for a program that performs expensive local work
+without asking any questions.
+
+The [Frontier packages](https://github.com/Verified-zkEVM/VCVio/blob/f245a817ec6f5b1ad38ac024786bdaedcb8cdfac/docs/design/computational-complexity.md)
+connect polynomial runs to probabilistic multi-tape Turing machines. This requires a suitable
+step class and implementations of the oracles, including sampling. These packages are
+separate from ArkLib's dependencies.
 
 E3a's proposed route is a generic algebraic code type in PolyFun, with a VCVio adapter as needed.
 A deep embedding is appropriate; a protocol-specific language or second realizability framework
@@ -137,27 +147,30 @@ and local work are inside. Function-valued input handlers need implementation co
 corollary. Under `D ≤ N` and the positive schedule, `b_i ≤ N`, `d ≤ N` and `r ≤ n`; prove polynomial
 domination in the available table size `N`, not merely in `log N`.
 
-At a chosen backend and resource layer, E7 relates the concrete bounds to security-parameter
-families through polynomial domination. The ordinary VCVio predicate below is strict/pathwise;
-an expected-time-only family needs the separate
-[expected-cost and termination contract](#expected-time-rewinding-and-tree-acquisition).
-E7's proposed `knowledgeSoundnessPPTBy` has the schematic shape
+The interaction-layer FRI extractor meets the polynomial **request count** part of this
+target. In `ProofSystem/Fri/DomainBudget.lean`, `Fri.Extraction.familyPolyCost_program`
+uses PolyFun's `MeasuredProgram.FamilyPolyCost`. Every completed path has at most
+`24 N³ + 115 N² + 174 N + 2` calls across the four input and nine arithmetic counters.
+With all fold arities at most `M`, the tighter bound is `(24 M + 115) N² + 174 N + 2`.
+Each of the `N` scan positions pays for interpolation on each fiber. Since the fiber sizes
+sum to at most `N`, their squares sum to at most `M N`. Final interpolation uses at most
+`N` nodes and has a quadratic budget. The handler supplies the degree guard as one bit.
+Checking the representation, executing the handlers and pricing local work remain open.
+
+The proposed E7 security theorem would pair the knowledge statement with a polynomial
+run for the very same extractor. In VCVio's notation the target has the following shape.
 
 ```text
 (∀ λ, knowledgeSoundnessWith(..., E λ, κ λ)) ∧
-  OracleComp.Complexity.SecurityFamily.IsOraclePPTBy Q bd contract programFamily
+  OracleComp.SecurityFamily.IsPolyRealizableWithSilentOn C bd allows dom programFamily
 ```
 
-Here `programFamily : (λ : ℕ) → Input λ → OracleComp (spec λ) (Output λ)` is the typed named
-extractor family, with semantic agreement to `E`. The API packs it internally; `bd` represents
-the packed parameter/input and output encodings and oracle boundary, `Q` fixes the execution/size
-model, and `contract` fixes allowed responses/resources. The predicate requires one packed
-realization and one polynomial across parameters, rather than unrelated pointwise witnesses.
-That polynomial is in the packed encoded input size and permitted oracle length envelopes, not
-in `λ` alone for arbitrary auxiliary inputs. A consumer needs an input-size growth envelope for a
-`poly(λ)` claim, or may instead state a bound polynomial in `λ` and the actual input length.
-The code/generator
-obligations above remain E3 even while E7's security-parameter growth policy waits for a consumer.
+Here `programFamily : (λ : ℕ) → Input λ → OracleComp (spec λ) (Output λ)` implements
+`E`. The boundary `bd` fixes the encodings in the step class `C`. The proof must cover
+each input in `dom λ` and every answer allowed by `allows λ`. It must also show that
+these sets cover the actual experiment. A single machine and two polynomials bound the
+rounds and state size across all parameters. The polynomials take the encoded size of
+the packed input `⟨λ, x⟩`. E3 still needs admissible code for the steps of that machine.
 
 Choose the parameter/input-size policy, substitute it into the **full concrete budget** and prove
 polynomial domination in the security parameter. `log N = poly(λ)` does not make `O(N)` extraction

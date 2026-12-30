@@ -358,6 +358,11 @@ home_page/            site assets and assembled website root
 
 - `ProofSystem/Fri/FoldingSoundness.lean` and `QuerySoundness.lean` contain the algebraic
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
+  For the interaction-layer protocol, `UniformKnowledgeSoundness.lean` fixes one extraction
+  program for all words and transcripts. `ExtractionHistory.lean` and `ExtractionReads.lean`
+  justify copying its inputs. `DomainBudget.lean` bounds its declared calls in the initial
+  domain size, cubically for arbitrary fold arity and quadratically for bounded arity.
+  `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises this program on eight points.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable
   oracle reduction; `VerifierExecution.lean` identifies its exact acceptance event and
   `InputRelation.lean` owns the input word and strict proximity language and connects them

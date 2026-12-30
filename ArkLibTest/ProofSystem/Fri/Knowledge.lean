@@ -10,7 +10,7 @@ import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
-import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.DomainBudget
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -471,6 +471,37 @@ private def readCounts (cost : Extraction.Cost) : List ℕ :=
 #eval
   let (p, cost) := fixedRun (word₀ 0) CPolynomial.X
   (p == some 0, readCounts cost, costKinds.all fun j => cost (.inr j) = 0)
+
+/-! ### Counting all input reads and arithmetic operations -/
+
+section
+
+open PFunctor FreeM
+
+-- The schedule has two binary folds, four coefficients in the interpolant and sixteen
+-- input reads. The schedule-specific estimate is sharper than the general arity bound.
+example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 5506 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 schedule 1 1) _).trans_eq
+    (by decide)
+
+example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 11826 := by
+  exact (Extraction.total_budget_le_of_arity_le schedule 1 (n := 3) (M := 2)
+    (by decide) (by decide)).trans_eq (by decide)
+
+-- Switching the order of a binary and a four-way fold preserves the arithmetic estimate.
+-- Folding by four first saves two reads from the intermediate word.
+example : CountCost.total (Extraction.budget 3 ![1, 2] 1) ≤ 9218 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![1, 2] 1 1) _).trans_eq
+    (by decide)
+
+example : CountCost.total (Extraction.budget 3 ![2, 1] 1) ≤ 9216 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![2, 1] 1 1) _).trans_eq
+    (by decide)
+
+end
 
 /-! ### Knowledge soundness on the fixture -/
 

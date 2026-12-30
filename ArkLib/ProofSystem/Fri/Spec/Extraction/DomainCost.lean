@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 module
 
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
+import ArkLib.ToMathlib.BigOperators.SumProduct
 import Mathlib.Tactic.ComputeDegree
 
 /-!
@@ -41,24 +42,11 @@ raising each block size to a positive power. -/
 private theorem sum_blockPow_le {k n : ℕ} (s : Fin (k + 1) → ℕ+)
     (hs : (∑ i, (s i).val) ≤ n) {p : ℕ} (hp : 0 < p) :
     (∑ i, (2 ^ (s i).val : ℕ) ^ p) ≤ (2 ^ n) ^ p := by
-  have h : ∀ t : Finset (Fin (k + 1)),
-      (∑ i ∈ t, (2 ^ (s i).val : ℕ) ^ p) ≤ (2 ^ (∑ i ∈ t, (s i).val)) ^ p := by
-    intro t
-    induction t using Finset.induction_on with
-    | empty => simp
-    | insert a t ha ih =>
-      by_cases ht : t.Nonempty
-      · have htpos : 0 < ∑ i ∈ t, (s i).val := by
-          obtain ⟨i, hi⟩ := ht
-          exact (s i).pos.trans_le (Finset.single_le_sum (fun j _ ↦ Nat.zero_le (s j).val) hi)
-        have two_le (a : ℕ) (ha : 0 < a) : 2 ≤ (2 ^ a : ℕ) ^ p :=
-          (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) ha).trans
-            (le_self_pow Nat.one_le_two_pow hp.ne')
-        rw [Finset.sum_insert ha, Finset.sum_insert ha, pow_add, mul_pow]
-        exact (Nat.add_le_add_left ih _).trans (Nat.add_le_mul
-          (two_le _ (s a).pos) (two_le _ htpos))
-      · simp [Finset.not_nonempty_iff_eq_empty.mp ht]
-  exact (h Finset.univ).trans (Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) hs) p)
+  refine (Finset.sum_le_prod_of_two_le _ _ (fun i _ => ?_)).trans ?_
+  · exact (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (s i).pos).trans
+      (le_self_pow Nat.one_le_two_pow hp.ne')
+  · rw [Finset.prod_pow, Finset.prod_pow_eq_pow_sum]
+    exact Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) hs) p
 
 private theorem rounds_le {n k : ℕ} (s : Fin (k + 1) → ℕ+)
     (hs : (∑ i, (s i).val) ≤ n) : k + 1 ≤ n := by

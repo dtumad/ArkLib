@@ -1322,6 +1322,7 @@ public import ArkLib.ProofSystem.Fri.Batched.Knowledge
 public import ArkLib.ProofSystem.Fri.Batched.Protocol
 public import ArkLib.ProofSystem.Fri.Batched.Soundness
 public import ArkLib.ProofSystem.Fri.Completeness
+public import ArkLib.ProofSystem.Fri.DomainBudget
 public import ArkLib.ProofSystem.Fri.ErrorBounds
 public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
@@ -1622,6 +1623,7 @@ public import ArkLib.ToMathlib.Analysis.SpecificLimits.GeometricBounds
 public import ArkLib.ToMathlib.BigOperators.Fin
 public import ArkLib.ToMathlib.BigOperators.Intervals
 public import ArkLib.ToMathlib.BigOperators.LinearBudget
+public import ArkLib.ToMathlib.BigOperators.SumProduct
 public import ArkLib.ToMathlib.Combinatorics.CubicStaircase
 public import ArkLib.ToMathlib.Combinatorics.Enumerative.Descents
 public import ArkLib.ToMathlib.Combinatorics.Enumerative.DoubleCounting
