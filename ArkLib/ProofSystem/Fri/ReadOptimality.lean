@@ -27,6 +27,9 @@ Any implementation correct on all transcripts incurs this cost even on some acce
 transcript. Correctness on rejected transcripts matters in the proof. A different extractor
 or a different read interface can change the budget.
 
+`knowledgeSoundnessWithReadBudget_iff` separates the error of the named extractor from
+the cost of its uniform implementation when only input operations carry a price.
+
 Parts of this file were produced with Codex.
 -/
 
@@ -829,5 +832,56 @@ theorem readBudget_iff {WitOut : OracleTranscript (friProtocolSpec F n k l) → 
     refine ⟨program ω s hs d,
       friStraightLineExtractor_uniformlyRealizedBy ω s hs d WitOut θ δ, ?_⟩
     exact fun p => (price_program_le ω s hs d price p).trans h
+
+open OracleSpec
+open scoped ENNReal
+
+/-- Fix the guarded extractor and its read interface. Reprice the program by a monotone
+additive map that charges nothing for local arithmetic. At any error, a single program
+meets the measured knowledge contract exactly when the game with this extractor meets
+that error and one read of each address fits the budget.
+
+Agreement on all transcripts forces the price, independently of the game, decoder
+and error. The measured programs in the statement specialize one fixed code tree.
+Letting the code depend on the statement or transcript would invalidate the lower bound. -/
+theorem knowledgeSoundnessWithReadBudget_iff (θ δ : ℝ)
+    {ProverOut WitOut : OracleTranscript (friProtocolSpec F n k l) → Type} {DecodedWit : Type}
+    (inh : ∀ tr, Nonempty (WitOut tr))
+    (oracle : StatefulOracle unifSpec (challengeSpec oracleRoles (friProtocolSpec F n k l)))
+    (outputRelation :
+      Set (OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle × DecodedWit))
+    (D : Extractor.OutputDecoder (roles := oracleRoles) (ProverOut := ProverOut)
+      (WitOut := WitOut) (OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle)
+      DecodedWit)
+    (ε : ℝ≥0∞) {C : Type} [AddMonoid C] [Preorder C] (φ : Cost →+ C)
+    (monoφ : Monotone φ) (free : ∀ c, φ (arithmeticCounts c) = 0) (B : C) :
+    (∃ code : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F)),
+      (oracleVerifier (fri ω s hs d l)).nonAdaptiveKnowledgeSoundnessWithResources
+        oracle {z | proximityRelation ω s d δ z.1 z.2} outputRelation D
+        (friStraightLineExtractor ω s hs d l θ δ) ε
+        (fun x tr => ((interface ω s hs d WitOut).oracleProgram code x tr).mapCost φ)
+        (fun _ _ => B)) ↔
+    (oracleVerifier (fri ω s hs d l)).nonAdaptiveKnowledgeSoundnessWith
+      oracle {z | proximityRelation ω s d δ z.1 z.2} outputRelation D
+      (friStraightLineExtractor ω s hs d l θ δ) ε ∧ φ (readBudget n s d) ≤ B := by
+  constructor
+  · rintro ⟨code, h⟩
+    refine ⟨h.1, ?_⟩
+    obtain ⟨x, _, paid⟩ := exists_accepting_readBudget_le ω s hs d inh
+      (θ := θ) (δ := δ) (code := code) h.2.1
+    refine (monoφ paid).trans ?_
+    rw [Extractor.Access.runWithCost_eq]
+    let A := interface ω s hs d WitOut
+    exact (Path.charge_map_addMonoidHom φ (c := A.cost) code
+      (Path.ofHandler (A.answer x) code)).symm.trans_le (h.2.2 x.stmt x.tr x _)
+  · rintro ⟨game, enough⟩
+    have h : (oracleVerifier (fri ω s hs d l)).nonAdaptiveKnowledgeSoundnessWithUniformResources
+        oracle {z | proximityRelation ω s d δ z.1 z.2} outputRelation D
+        (friStraightLineExtractor ω s hs d l θ δ) ε
+        (interface ω s hs d WitOut) (program ω s hs d) (budget n s d) :=
+      ⟨game, friStraightLineExtractor_uniformlyRealizedBy ω s hs d WitOut θ δ,
+        costAtMost_program ω s hs d⟩
+    refine ⟨program ω s hs d, (h.toMeasured.mapCost φ monoφ).mono le_rfl (fun _ _ => ?_)⟩
+    rwa [budget, map_add, free, add_zero]
 
 end Fri.Extraction

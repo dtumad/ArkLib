@@ -996,6 +996,19 @@ uses the universal output relation. This argument gives no estimate of how likel
 that transcript is. Correctness on all inputs matters. On accepted transcripts
 alone a program could assume the size check passes.
 
+For a monotone additive repricing that gives local arithmetic price zero,
+`Extraction.knowledgeSoundnessWithReadBudget_iff` gives an exact test in the measured
+knowledge game. Use one code tree for every input and specialize only the handler.
+For the named extractor, the original game must meet the requested error and the
+budget must cover one read per address. These two conditions suffice. Necessity of
+the budget uses agreement on every input. It does not follow from the error bound.
+
+On the eight-point example, allow one bit for the guard and five per field reply.
+Eight plus four word cells, two challenges and one coefficient give fifteen field
+replies. `Fri.KnowledgeTest.fixed_read_bits_iff` proves that an error below 7/10 and
+a read budget `B` are attainable together exactly when `76 ≤ B`. This prices replies
+at fixed width. No lower bound on compression or on other extractors follows.
+
 For compiled proofs, require the extractor to translate back to the named
 state-restoration extractor. With the field projections of section 8.9,
 [`FoldLog.readBudget_iff`](../../../ArkLib/ProofSystem/Fri/LogOptimality.lean)

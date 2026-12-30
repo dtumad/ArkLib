@@ -1240,4 +1240,59 @@ example :
 
 end
 
+/-! ### Changing the cost model of the fixed program
+
+In a field of order 17 a fixed-width field reply takes five bits. The guard costs
+one bit and local arithmetic costs zero. The measured family in the statement is
+obtained from one program. Allowing the code to vary with the transcript would
+invalidate the lower bound.
+-/
+
+section
+
+open Extraction PFunctor FreeM
+
+private def width : Cost →+ ℕ where
+  toFun c := c (.inl .guard) +
+    5 * (c (.inl .word) + c (.inl .challenge) + c (.inl .coefficient))
+  map_zero' := rfl
+  map_add' _ _ := by simp only [Pi.add_apply]; omega
+
+private theorem width_mono : Monotone width := by
+  intro c d le
+  exact Nat.add_le_add (le _) (Nat.mul_le_mul_left _ (Nat.add_le_add
+    (Nat.add_le_add (le _) (le _)) (le _)))
+
+private theorem width_reads : width (readBudget 3 schedule 1) = 76 := rfl
+
+private abbrev cells := interface domain schedule scheduleFits 1 (l := 8) (fun _ => Unit)
+
+/-- The fixed extractor and decoder attain some error below 0.7 exactly when the budget
+covers the guard and fifteen field replies. -/
+theorem fixed_read_bits_iff (B : ℕ) :
+    (∃ ε < (7 / 10 : ℝ≥0∞), ∃ code : FreeM cells.ops (Option (CPolynomial (ZMod 17))),
+      OracleVerifier.nonAdaptiveKnowledgeSoundnessWithResources
+        (Choreo.oracleVerifier (fri domain schedule scheduleFits 1 8))
+        (.ofStateless ⟨uniformDraw (friProtocolSpec (ZMod 17) 3 1 8)⟩)
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ unitDecoder
+        (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)) ε
+        (fun x tr => (cells.oracleProgram code x tr).mapCost width) (fun _ _ => B)) ↔
+      76 ≤ B := by
+  have characterization (ε : ℝ≥0∞) := knowledgeSoundnessWithReadBudget_iff
+    domain schedule scheduleFits 1 (1 / 8) (5 / 16) (WitOut := fun _ => Unit)
+    (fun _ => inferInstance) (.ofStateless ⟨uniformDraw (friProtocolSpec (ZMod 17) 3 1 8)⟩)
+    Set.univ unitDecoder ε width width_mono (fun _ => rfl) B
+  rw [← width_reads]
+  constructor
+  · rintro ⟨ε, _, code, h⟩
+    exact ((characterization ε).mp ⟨code, h⟩).2
+  · intro enough
+    have h := fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule
+      scheduleFits 1 8 (1 / 8) (5 / 16) Set.univ unitDecoder
+    exact ⟨_, error_lt, (characterization _).mpr ⟨h.1, enough⟩⟩
+
+#print axioms fixed_read_bits_iff
+
+end
+
 end Fri.KnowledgeTest
