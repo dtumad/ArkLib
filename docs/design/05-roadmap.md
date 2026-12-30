@@ -242,7 +242,7 @@ gives FRI's end-to-end measured knowledge soundness
 `Fri.fri_toPlain_srKnowledgeSoundnessWithResources` uses the same guarded interpolation
 and charges the input reads as well. The
 [compiled extractor](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)
-adds a keyed lookup per challenge to reconstruct the completed view.
+retains that budget by reading only the fold challenges from the verifier log.
 
 Legacy tree/escape resource scoping is another
 priority; obtaining a tree and producing an escape remain separate from processing it.

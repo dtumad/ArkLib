@@ -228,8 +228,9 @@ one program across all inputs. It charges a guard, final coefficients, challenge
 than twice the initial domain size in word reads, in addition to the arithmetic budget
 ([D17, section 8.8](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)).
 The same budget applies to state restoration
-(`Fri.fri_toPlain_srKnowledgeSoundnessWithResources`). After Fiat–Shamir, reconstructing the
-view adds up to `k + 2` keyed lookups (`Fri.fri_toPlain_fiatShamir_knowledgeSoundnessWithResources`).
+(`Fri.fri_toPlain_srKnowledgeSoundnessWithResources`) and to the extractor that reads
+fold challenges directly from the compiled verifier log
+(`Fri.fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources`).
 
 Batched FRI on the interaction layer is in `ArkLib/ProofSystem/Fri/Batched/`
 ([D17, section 9](interaction-rebuild/D17-fri.md#9-batched-fri), #1737). The block `batchedFri`

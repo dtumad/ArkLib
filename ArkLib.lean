@@ -1027,6 +1027,7 @@ public import ArkLib.Interactive.NonInteractive.Logged
 public import ArkLib.Interactive.NonInteractive.MeasuredSecurity
 public import ArkLib.Interactive.NonInteractive.Security
 public import ArkLib.Interactive.NonInteractive.SoundnessProgram
+public import ArkLib.Interactive.NonInteractive.UniformSecurity
 public import ArkLib.Interactive.NonInteractive.ZeroKnowledge
 public import ArkLib.Interactive.Oracle.Accepts
 public import ArkLib.Interactive.Oracle.Cost
@@ -1335,6 +1336,7 @@ public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
 public import ArkLib.ProofSystem.Fri.ExtractionHistory
 public import ArkLib.ProofSystem.Fri.ExtractionReads
+public import ArkLib.ProofSystem.Fri.FoldLog
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
 public import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
@@ -1391,6 +1393,7 @@ public import ArkLib.ProofSystem.Fri.Spec.SingleRound
 public import ArkLib.ProofSystem.Fri.Spec.Soundness
 public import ArkLib.ProofSystem.Fri.Spec.Transcript
 public import ArkLib.ProofSystem.Fri.Spec.VerifierExecution
+public import ArkLib.ProofSystem.Fri.UniformFiatShamir
 public import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 public import ArkLib.ProofSystem.Plonk.Accumulator.Basic
 public import ArkLib.ProofSystem.Plonk.Accumulator.Computable

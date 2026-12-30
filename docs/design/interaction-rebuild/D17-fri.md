@@ -921,12 +921,24 @@ and completed view, ignoring the other inputs. Specializing the handler gives
 making at most `Q` counted queries, `friSRError` adds `Q` times the largest round error
 to the closed-form error of section 8.7. Every keyed challenge query must count.
 
-The extractor in `fri_toPlain_fiatShamir_knowledgeSoundnessWithResources` meets
-the same error bound in the random oracle model. It reconstructs the completed
-view with up to `k + 2` extra keyed lookups, including the vector of query
-positions as one reply. The cost excludes searching the log and supplying
-the answers. On the eight-point example with sixteen query positions and at
-most two counted prover queries, the error bound is below 19/20.
+Two Fiat–Shamir extractors satisfy that bound in the random oracle model. The failure
+event requires a valid decoded output witness and no valid extracted input witness.
+The extractor in `fri_toPlain_fiatShamir_knowledgeSoundnessWithResources` reconstructs
+the view with up to `k + 2` extra keyed lookups, counting the query vector as one reply.
+[`UniformFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/UniformFiatShamir.lean)
+proves `fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources` with the native
+program and its budget. The statement supplies the first word. The proof path supplies
+the other words and the final polynomial. After a successful guard, the extractor reads
+one field from each of the first `k + 1` verifier log cells. It skips the final vector
+of query positions (`FoldLog.history_eq_of_take_eq`).
+
+[`FoldLog.history_verifierLog`](../../../ArkLib/ProofSystem/Fri/FoldLog.lean) recovers the
+native history on every compiler log, including those of rejected transcripts.
+`FoldLog.extractor_toSR` identifies the translated extractor with `friSRExtractor`,
+so `Verifier.fiatShamir_knowledgeSoundnessWithExtractor_iff_sr` transfers the error bound.
+`FoldLog.runWithCost_program` gives the result and exact charges even on arbitrary logs.
+The reader supplies the field element zero for a missing or non-field cell. It does
+not authenticate the log. List traversal and node decoding are outside the count.
 
 ## 9. Batched FRI
 
