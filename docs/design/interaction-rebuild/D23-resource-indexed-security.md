@@ -296,8 +296,8 @@ These go on issue #1769.
    `NARG.Verifier.knowledgeSoundnessWithResources.charge_le` bounds the program's cost by
    `budget Q stmt` on those logs.
 2. **Measured transfers for #1807.** Once #1807 merges, add the measured forms of section 7.
-3. **Measured FRI.** Apply the theorems of section 4 to `Fri.friMeasuredKnowledgeStateFunction`
-   for state-restoration and Fiat–Shamir knowledge of FRI.
+3. **Measured FRI.** [D17, section 8.9](D17-fri.md#89-extraction-from-verifier-logs)
+   describes the state-restoration bound and the two Fiat–Shamir extractors.
 4. **Oracle and Choreo state restoration.** For an empty ambient oracle,
    [`Choreo/MeasuredFiatShamir.lean`](../../../ArkLib/Interactive/Choreo/MeasuredFiatShamir.lean)
    proves `Choreo.toPlain_srKnowledgeSoundnessWithResources` and

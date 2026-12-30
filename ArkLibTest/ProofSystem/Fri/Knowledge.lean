@@ -10,8 +10,14 @@ import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
-import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.DomainBudget
+import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
+import ArkLib.ProofSystem.Fri.RealizablePaths
 import Mathlib.Algebra.Field.ZMod
+import ArkLib.ProofSystem.Fri.UniformFiatShamir
+import ArkLib.ProofSystem.Fri.ReadOptimality
+import ArkLib.ProofSystem.Fri.LogOptimality
+import ArkLib.ProofSystem.Fri.ScheduleOrder
 
 /-!
 # Tests for the FRI extractor and FRI knowledge soundness
@@ -34,7 +40,7 @@ the error is below `7 / 10`. The checks were produced with Codex.
 4. The extractor as a measured program (`extractProgram`). On the words of items 1 to 3 it returns
    `extractPolynomial`, and its charge fits the budget `extractCostBound` at every kind of
    instruction. With the change at `domain 1`, the check of position `1` stops at its failing fold
-   check at level `0`, and the scan stops after position `4`. The packaged program
+   check at level `0`. Position `4` passes by reusing the check at `0`. The packaged program
    `extractBudgetedProgram` returns `extractPolynomial` on the input `(w, α, q)`.
 5. `extractPolynomial_spec`, `fri_rbrKnowledgeSoundness` and the main statements of
    `ExtractionCost.lean` depend only on the standard axioms, and `fri_rbrKnowledgeSoundness`
@@ -278,6 +284,24 @@ private def extract (w : Fin 2 → ZMod 17 → ZMod 17) : CPolynomial (ZMod 17) 
     [2, 6].all fun i : Fin (2 ^ 3) ↦ (extract w).eval (domain i) == w 0 (domain i),
     extract w == p₀)
 
+-- The two input words are zero. The transmitted polynomial is one, so even the
+-- final fold fails everywhere. The interpolant at the empty selection is zero.
+example : selectedPositions domain schedule scheduleFits 1 0 0 1 = [] ∧
+    extractPolynomial domain schedule scheduleFits 1 0 0 1 = 0 := by
+  have no : acceptingSet domain schedule scheduleFits 0 0 1 = ∅ := by
+    apply Finset.eq_empty_iff_forall_notMem.mpr
+    intro z hz
+    have bad := (Finset.mem_filter.mp hz).2 1
+    simp [foldConsistent, RoundConsistency.roundConsistencyCheck_eq_true_iff,
+      CPolynomial.eval_toPoly] at bad
+  have len := length_selectedPositions domain schedule scheduleFits 1 0 0 1
+  rw [no, Finset.card_empty, min_zero] at len
+  have empty := List.length_eq_zero_iff.mp len
+  refine ⟨empty, CPolynomial.toPoly_injective ?_⟩
+  rw [CPolynomial.toPoly_zero]
+  exact extractPolynomial_eq_of_eval_eq domain schedule scheduleFits 1 0 0 1
+    (by simp) (by simp [empty])
+
 /-! ### The extractor as a measured program -/
 
 /-- The kinds of arithmetic instruction, in the order of `ArithmeticCostKind`. -/
@@ -321,7 +345,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
 
 -- With the change at `domain 1`, position `1` fails its fold check at level `0`. Its check stops
 -- there and costs that one fold check, while the check of position `0` costs both fold checks.
--- The scan keeps `0, 2, 3, 4` and stops: it costs the checks of the positions `0, …, 4`.
+-- The scan keeps `0, 2, 3, 4`. It checks only `0, …, 3` because `4` has the same checks as `0`.
 /-- info: (false, true, true, true) -/
 #guard_msgs in
 #eval
@@ -332,7 +356,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
       costKinds.map (foldCheckCharge w 0 0 + foldCheckCharge w 0 1),
     costKinds.map (profileArithmetic
         (scanProgram domain schedule scheduleFits 1 w finalStmt.1 finalStmt.2)).2 ==
-      costKinds.map (((List.finRange (2 ^ 3)).take 5).map (positionCharge w)).sum)
+      costKinds.map (((List.finRange (2 ^ 3)).take 4).map (positionCharge w)).sum)
 
 -- The packaged program, run on the input `(w, α, q)`, returns `extractPolynomial`.
 /-- info: true -/
@@ -449,7 +473,7 @@ private def straightLine (v : ZMod 17 → ZMod 17)
 private def fixedRun (v : ZMod 17 → ZMod 17) (q : CPolynomial (ZMod 17)) :
     Option (CPolynomial (ZMod 17)) × Extraction.Cost :=
   let A := Extraction.interface domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
-  let code := Extraction.program domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
+  let code := Extraction.program domain schedule scheduleFits 1
   let x := Extractor.OracleInput.mk (protocol := friProtocolSpec (ZMod 17) 3 1 2)
     (WitOut := fun _ => Unit) (friInput v) (friTranscript (finalWords 1) q ![0, 5]) ()
   A.runWithCost code x
@@ -472,6 +496,72 @@ private def readCounts (cost : Extraction.Cost) : List ℕ :=
 #eval
   let (p, cost) := fixedRun (word₀ 0) CPolynomial.X
   (p == some 0, readCounts cost, costKinds.all fun j => cost (.inr j) = 0)
+
+/-! ### The fixed extractor on the compiled verifier log -/
+
+open PFunctor FreeM OracleSpec in
+private def logReport (q : CPolynomial (ZMod 17)) (cells : ℕ) :
+    List (ZMod 17) × Bool × List ℕ × Bool :=
+  let p := friProtocolSpec (ZMod 17) 3 1 2
+  let t := p.toPlainTranscript (friTranscript (finalWords 1) q ![0, 5])
+  let view : TranscriptAt plainRoles p.toPlain t.path := ⟨t, rfl⟩
+  let stmt := friInput (word₀ 0)
+  let log := (FiatShamir.verifierLog stmt view ([] : QueryLog ([]ₒ : OracleSpec PEmpty.{1}))).take
+    cells
+  let A := FoldLog.interface domain schedule scheduleFits 1 2 (WitOut := fun _ => Unit)
+  let code := Extraction.program domain schedule scheduleFits 1
+  let (result, cost) := A.runWithCost code ⟨stmt, ⟨t.path, ()⟩, (), [], log⟩
+  let (native, charges) := fixedRun (word₀ 0) q
+  ([FoldLog.challenge log 0, FoldLog.challenge log 1], result == native,
+    readCounts cost, costKinds.all fun j => cost (.inr j) = charges (.inr j))
+
+-- The first two log cells suffice. The query vector in the third cell is unused.
+/-- info: [([5, 7], true, [1, 1, 2, 12], true), ([5, 7], true, [1, 1, 2, 12], true)] -/
+#guard_msgs in
+#eval [3, 2].map (logReport finalStmt.2)
+
+-- The guard alone determines the result even when there are no cells to probe.
+/-- info: ([0, 0], true, [1, 0, 0, 0], true) -/
+#guard_msgs in
+#eval logReport CPolynomial.X 0
+
+-- A missing second challenge changes extraction of the cubic.
+/-- info: ([5, 0], false) -/
+#guard_msgs in
+#eval
+  let r := logReport finalStmt.2 1
+  (r.1, r.2.1)
+
+/-! ### Counting all input reads and arithmetic operations -/
+
+section
+
+open PFunctor FreeM
+
+-- The schedule has two binary folds, four coefficients in the interpolant and sixteen
+-- input reads. The schedule-specific estimate is sharper than the general arity bound.
+example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 3294 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 schedule 1 1) _).trans_eq
+    (by decide)
+
+example : CountCost.total (Extraction.budget 3 schedule 1) ≤ 11826 := by
+  exact (Extraction.total_budget_le_of_arity_le schedule 1 (n := 3) (M := 2)
+    (by decide) (by decide)).trans_eq (by decide)
+
+-- Folding by four first halves the number of representatives and saves two word reads.
+-- The cap on the final interpolation is unchanged.
+example : CountCost.total (Extraction.budget 3 ![1, 2] 1) ≤ 6066 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![1, 2] 1 1) _).trans_eq
+    (by decide)
+
+example : CountCost.total (Extraction.budget 3 ![2, 1] 1) ≤ 4488 := by
+  rw [Extraction.total_budget]
+  exact (Nat.add_le_add_left (Extraction.sum_extractCostBound_le 3 ![2, 1] 1 1) _).trans_eq
+    (by decide)
+
+end
 
 /-! ### Knowledge soundness on the fixture -/
 
@@ -708,9 +798,446 @@ example : ∃ ε < (7 / 10 : ℝ≥0∞),
       {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ unitDecoder
       (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)) ε
       (Extraction.interface domain schedule scheduleFits 1 (fun _ => Unit))
-      (Extraction.program domain schedule scheduleFits 1 (fun _ => Unit))
+      (Extraction.program domain schedule scheduleFits 1)
       (Extraction.budget 3 schedule 1) :=
   ⟨_, error_lt, fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule
     scheduleFits 1 8 (1 / 8) (5 / 16) Set.univ unitDecoder⟩
+
+/-! ### Fiat–Shamir over the same eight-point domain -/
+
+open OracleSpec PFunctor FreeM
+
+private abbrev erased := (friProtocolSpec (ZMod 17) 3 1 16).toPlain
+
+private abbrev Input := (Fin 0 → ZMod 17) × (historySlot (ZMod 17) 0).bundle.Data
+
+private instance : DecidableEq Input :=
+  inferInstanceAs (DecidableEq ((Fin 0 → ZMod 17) × (Fin 1 → ZMod 17 → ZMod 17)))
+
+private def nodeEq {a : PlainPos} {next : PlainPoly.B a → ProtocolSpec}
+    (eq : DecidableEq (PlainPoly.B a)) (tail : ∀ b, DecidableEq (Node (next b))) :
+    DecidableEq (Node (.liftBind a next : ProtocolSpec)) :=
+  inferInstanceAs (DecidableEq (PUnit ⊕ ((b : PlainPoly.B a) × Node (next b))))
+
+-- The proof path contains two messages, a word and the terminal polynomial.
+-- The challenges have unit branches, including the vector of query positions.
+private instance : DecidableEq (ChallengeNode plainRoles erased) := by
+  letI : DecidableEq (Node erased) := by
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (ZMod 17 → ZMod 17))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (CPolynomial (ZMod 17)))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    exact inferInstanceAs (DecidableEq PEmpty)
+  exact inferInstanceAs (DecidableEq {n : Node erased // _})
+
+private def compiledDecoder (_ : Input) :
+    Extractor.OutputDecoder (roles := plainRoles) (protocol := ProtocolSpec.narg (Path erased))
+      (ProverOut := fun _ => Claim) (WitOut := fun _ => Unit) Claim Unit where
+  claim _ out := some out
+  witness _ _ _ := some ()
+  convert _ _ _ := ()
+
+example (stmt : Input) (obs : Outcome plainRoles (ProtocolSpec.narg (Path erased))
+    (fun _ => Claim) Claim) :
+    (compiledDecoder stmt).judgement.valid Set.univ obs ↔ ∃ t, obs.2.2 = some t := by
+  constructor
+  · rintro ⟨t, h, _⟩
+    exact ⟨t, h⟩
+  · rintro ⟨t, h⟩
+    exact ⟨t, h, (), rfl, Set.mem_univ _⟩
+
+-- Two counted prover queries and sixteen sampled positions. The query vector is a single
+-- challenge. The verifier's three log lookups are charged separately from the two reads of
+-- fold challenges in the FRI extractor.
+private theorem compiledError_lt :
+    friSRError domain schedule 1 16 (1 / 8) (5 / 16) 2 < 19 / 20 := by
+  have q : ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 16 ≤
+      ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_coe_nnreal]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hi : (⨆ j, (foldingError (ω := domain) schedule 1 (1 / 8) j : ℝ≥0∞)) ≤
+      ((4 / 17 : ℝ≥0) : ℝ≥0∞) := by
+    apply iSup_le
+    intro i
+    fin_cases i
+    · exact foldingError_zero_le
+    · exact foldingError_one_le.trans (ENNReal.coe_le_coe.mpr
+        (div_le_div_of_nonneg_right (by norm_num) (by positivity)))
+  have m := max_le hi (q.trans (ENNReal.coe_le_coe.mpr
+    ((div_le_div_iff₀ (by norm_num) (by norm_num)).mpr (by norm_num))))
+  simp only [friSRError, Nat.cast_ofNat]
+  rw [Fin.sum_univ_two]
+  refine (add_le_add (mul_le_mul_right m _)
+    (add_le_add (add_le_add foldingError_zero_le foldingError_one_le) q)).trans_lt ?_
+  rw [show (2 : ℝ≥0∞) = ((2 : ℝ≥0) : ℝ≥0∞) by norm_num,
+    ← ENNReal.coe_mul, ← ENNReal.coe_add, ← ENNReal.coe_add, ← ENNReal.coe_add,
+    ← ENNReal.ofReal_coe_nnreal,
+    ENNReal.ofReal_lt_iff_lt_toReal (by positivity)
+      (ENNReal.div_lt_top (by simp) (by simp)).ne]
+  norm_num
+
+private def keyed : ℕ ⊕ (PEmpty.{1} ⊕ (Input × ChallengeNode plainRoles erased)) → Prop
+  | .inr (.inr _) => True
+  | _ => False
+
+private instance : DecidablePred keyed := by
+  rintro (_ | _ | _)
+  · exact isFalse id
+  · exact isFalse id
+  · exact isTrue trivial
+
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ compiledDecoder
+        (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+          (WitOut := fun _ _ => Unit)).toNARG ε
+        (FiatShamir.extractorProgram (Extraction.readCost .challenge)
+          (friSRProgram domain schedule scheduleFits 1 16))
+        (fun _ _ => 3 • Extraction.readCost .challenge + Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithResources domain schedule
+    scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder (fun _ => trivial)⟩
+
+-- No extra view-recovery budget is needed for the fixed program.
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithUniformResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ compiledDecoder
+        (FoldLog.extractor domain schedule scheduleFits 1 16) ε
+        (FoldLog.interface domain schedule scheduleFits 1 16)
+        (Extraction.program domain schedule scheduleFits 1)
+        (Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources domain
+    schedule scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder
+    (fun _ => trivial)⟩
+
+/-! ### A proof that works for every challenge vector -/
+
+private abbrev oneSpec := friProtocolSpec (ZMod 17) 3 1 16
+
+private def oneInput : Input := friInput (fun _ => 1)
+
+private def oneWords : Fin 2 → ZMod 17 → ZMod 17 := fun _ _ => 1
+
+private def oneTr (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3))
+    (q : CPolynomial (ZMod 17) := 1) : OracleTranscript oneSpec :=
+  ⟨a, ⟨fun _ => 1, ⟨b, ⟨q, ⟨zs, ⟨⟩⟩⟩⟩⟩⟩
+
+private def onePath : Path erased :=
+  (oneSpec.toPlainTranscript (oneTr 0 0 (fun _ => 0))).path
+
+private def oneView (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    TranscriptAt plainRoles erased onePath :=
+  ⟨oneSpec.toPlainTranscript (oneTr a b zs), rfl⟩
+
+private theorem oneFold_iff (α : Fin 2 → ZMod 17) (z : Fin (2 ^ 3)) (i : Fin 2)
+    (q : CPolynomial (ZMod 17)) :
+    foldConsistent domain schedule scheduleFits oneWords α q z i = true ↔
+      1 = if i.val < 1 then 1 else q.eval (foldPoint domain schedule z i) := by
+  rw [foldConsistent, RoundConsistency.roundConsistencyCheck_eq_true_iff]
+  change (Lagrange.interpolate Finset.univ (fiberPoint domain schedule scheduleFits z i) 1).eval
+    (α i) = _ ↔ _
+  rw [Lagrange.interpolate_one (fiberPoint_injective domain schedule scheduleFits z i).injOn
+    Finset.univ_nonempty, Polynomial.eval_one]
+  split <;> rfl
+
+private theorem oneFold (α : Fin 2 → ZMod 17) (z : Fin (2 ^ 3)) (i : Fin 2) :
+    foldConsistent domain schedule scheduleFits oneWords α 1 z i = true := by
+  simp [oneFold_iff]
+
+private theorem guardedOne (α : Fin 2 → ZMod 17) :
+    guardedExtract domain schedule scheduleFits 1 ((α, 1), oneWords) = 1 := by
+  have fit : (1 : CPolynomial (ZMod 17)).val.size ≤ 1 :=
+    CPolynomial.size_le_of_natDegree_lt _ (by rw [CPolynomial.natDegree_one]; decide)
+  unfold guardedExtract
+  dsimp only
+  erw [ite_eq_left fit]
+  let xs := selectedPositions domain schedule scheduleFits 1 oneWords α 1
+  have nd : xs.Nodup := by
+    unfold xs selectedPositions
+    rw [takeFilterFin_eq]
+    exact ((List.nodup_finRange _).filter _).sublist (List.take_sublist _ _)
+  have len : 0 < xs.length := by
+    unfold xs selectedPositions
+    rw [takeFilterFin_eq, List.length_take]
+    refine lt_min (Nat.mul_pos (Nat.two_pow_pos _) (by decide)) ?_
+    exact List.length_pos_iff_exists_mem.mpr ⟨0, List.mem_filter.mpr
+      ⟨by simp, List.all_eq_true.mpr fun i _ => oneFold α 0 i⟩⟩
+  apply CPolynomial.toPoly_injective
+  rw [extractPolynomial_eq_interpolate, CPolynomial.CLagrange.cinterpolate_eq_interpolate,
+    CPolynomial.toPoly_one]
+  exact Lagrange.interpolate_one (s := Finset.univ) (v := fun i : Fin xs.length => domain xs[i])
+    (fun i _ j _ h => Fin.ext (nd.getElem_inj_iff.mp (CosetFftDomainClass.injective domain h)))
+    ⟨⟨0, len⟩, Finset.mem_univ _⟩
+
+private theorem oneHistory (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) (q : CPolynomial (ZMod 17)) :
+    extractionHistory (n := 3) (l := 16) schedule oneInput (oneTr a b zs q) =
+      ((![a, b], q), oneWords) := by
+  refine Prod.ext (Prod.ext ?_ rfl) ?_
+  · funext i
+    fin_cases i <;> rfl
+  · funext i
+    fin_cases i <;> rfl
+
+private theorem oneAccepts (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    (oracleVerifier (fri domain schedule scheduleFits 1 16)).validAcceptance
+      oneInput (oneTr a b zs) Set.univ := by
+  refine ⟨((![a, b], 1), oneWords), ?_, Set.mem_univ _⟩
+  refine (decisionOn_eq_some_iff domain schedule scheduleFits 1 oneInput (oneTr a b zs) _).mpr
+    ⟨oneHistory a b zs 1, ?_, fun m i => oneFold _ _ _⟩
+  change (1 : CPolynomial (ZMod 17)).natDegree < 1
+  rw [CPolynomial.natDegree_one]
+  decide
+
+-- The zero polynomial also passes the degree guard. It fails at the final fold,
+-- even if all sixteen queries pick the same position.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    ¬ (oracleVerifier (fri domain schedule scheduleFits 1 16)).validAcceptance
+      oneInput (oneTr a b zs 0) Set.univ := by
+  rintro ⟨out, h, _⟩
+  obtain ⟨same, _, pass⟩ := (decisionOn_eq_some_iff domain schedule scheduleFits 1 oneInput
+    (oneTr a b zs 0) out).mp h
+  rw [oneHistory] at same
+  subst out
+  have last := (oneFold_iff _ _ (Fin.last 1) 0).mp (pass 0 (Fin.last 1))
+  simp at last
+
+-- At a fixed path, the handler still sees both challenges in the completed view.
+-- Vary all the query positions as well. Only two field challenges are read.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    let A := friSRInterface domain schedule scheduleFits 1 16 (WitOut := fun _ _ => Unit)
+    let x := (⟨oneInput, onePath, oneView a b zs, (), [], []⟩ :
+      SRExtractor.Input ([]ₒ : OracleSpec PEmpty.{1}) Input erased (fun _ _ => Unit))
+    let result := A.runWithCost (Extraction.program domain schedule scheduleFits 1) x
+    A.answer x (.inl (.challenge 0)) = a ∧ A.answer x (.inl (.challenge 1)) = b ∧
+      result.1 = some 1 ∧ result.2 (.inl .challenge) = 2 := by
+  intro A x result
+  refine ⟨rfl, rfl, ?_⟩
+  let h := extractionHistory schedule oneInput (oneTr a b zs)
+  have fit : (1 : CPolynomial (ZMod 17)).val.size ≤ 1 :=
+    CPolynomial.size_le_of_natDegree_lt _ (by rw [CPolynomial.natDegree_one]; decide)
+  have run : result = _ := Extraction.runWithCost_history domain schedule scheduleFits 1 h
+  rw [run]
+  simp only [h, oneHistory, guardedOne]
+  erw [ite_eq_left fit]
+  simp [Extraction.readBudget, Extraction.readCost, Extraction.arithmeticCounts]
+
+-- One fixed proof works for every choice of challenges and query positions. The erased
+-- verifier accepts the completed view, and the extractor recovers 1 from its verifier log.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    (∃ out : Claim, ((oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.verify
+      oneInput (oneView a b zs).val).run = pure (some out)) ∧
+    ((friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+      (WitOut := fun _ _ => Unit)).toNARG (WitOut := fun _ => Unit)
+        oneInput ⟨onePath, ()⟩ () [] (FiatShamir.verifierLog oneInput (oneView a b zs) [])).run =
+      pure (some (1 : CPolynomial (ZMod 17))) := by
+  constructor
+  · obtain ⟨out, h, _⟩ := oneAccepts a b zs
+    refine ⟨out, ?_⟩
+    rw [OracleVerifier.toPlain_verify]
+    exact congrArg pure h
+  · simp only [SRExtractor.toNARG, FiatShamir.completeFromLog_verifierLog]
+    have value := friKnowledgeStateFunction_extractAlong domain schedule scheduleFits 1 (l := 16)
+      (1 / 8) (5 / 16) oneInput (oneTr a b zs)
+    rw [oneHistory, guardedOne] at value
+    exact congrArg pure value
+
+/-! ## Realizing completed paths -/
+
+section
+
+open Extraction
+
+-- A bound on the observed vector suffices, even for the arithmetic after the reads.
+example (b : Cost) :
+    let A := interface domain schedule scheduleFits 1 (l := 16) (fun _ => Unit)
+    let code := program domain schedule scheduleFits 1
+    A.CostAtMost code b ↔ ∀ x, (A.runWithCost code x).2 ≤ b :=
+  costAtMost_program_iff domain schedule scheduleFits 1 (fun _ => inferInstance) b
+
+-- An empty witness family makes every bound on observed runs vacuous. The program
+-- still has a path with a guard read, since the requests do not depend on this family.
+example :
+    let A := interface domain schedule scheduleFits 1 (l := 16) (fun _ => Empty)
+    let code := program domain schedule scheduleFits 1
+    (∀ x, (A.runWithCost code x).2 ≤ 0) ∧ ¬ A.CostAtMost code 0 := by
+  refine ⟨fun x => Empty.elim x.out, fun h => ?_⟩
+  have bound : (interface domain schedule scheduleFits 1 (l := 16) (fun _ => Unit)).CostAtMost
+      (program domain schedule scheduleFits 1) 0 := h
+  let x : RunInput (ZMod 17) 3 1 16 (fun _ => Unit) :=
+    ⟨oneInput, oneTr 0 0 (fun _ => 0), ()⟩
+  have guard := bound.runWithCost_le x (.inl .guard)
+  rw [runWithCost_reads] at guard
+  simp [readBudget, readCost] at guard
+
+-- The positive-cap hypothesis is necessary even for the zero polynomial.
+example : (0 : CPolynomial (ZMod 17)).val.size ≤ 0 ∧
+    ¬ (0 : CPolynomial (ZMod 17)).natDegree < 0 := ⟨le_rfl, Nat.not_lt_zero _⟩
+
+end
+
+/-! ## The exact price of input access on the eight-point example -/
+
+section
+
+open Extraction PFunctor FreeM
+
+/-- One bit for the guard and five per field element, with no arithmetic or address
+charges. This is the price of these reads in a fixed-width coding. -/
+private def bits : Request 3 schedule 1 → ℕ
+  | .guard => 1
+  | _ => 5
+
+-- Eight plus four word cells, two challenges, one coefficient and one guard cost 76 bits.
+-- The implementation must agree on all inputs, including those with an oversized q.
+example (B : ℕ) :
+    (∃ code : FreeM (interface domain schedule scheduleFits 1
+        (l := 8) (fun _ => Unit)).ops (Option (CPolynomial (ZMod 17))),
+      (friStraightLineExtractor domain schedule scheduleFits 1 8
+        (1 / 8) (5 / 16)).UniformlyRealizedBy
+        (interface domain schedule scheduleFits 1 (fun _ => Unit)) code ∧
+      WorstCaseCostBound code (Sum.elim bits (fun _ => 0)) B) ↔ 76 ≤ B := by
+  erw [readBudget_iff domain schedule scheduleFits 1 (l := 8) (WitOut := fun _ => Unit)
+    (fun _ => inferInstance) (1 / 8) (5 / 16) bits B,
+    Request.sum_eq]
+  simp only [bits, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  rfl
+
+-- Even restricting the measured charges to accepting inputs, one actual execution
+-- meets all four read coordinates simultaneously.
+example {code : FreeM (interface domain schedule scheduleFits 1
+      (l := 8) (fun _ => Unit)).ops (Option (CPolynomial (ZMod 17)))}
+    (h : (friStraightLineExtractor domain schedule scheduleFits 1 8
+      (1 / 8) (5 / 16)).UniformlyRealizedBy
+      (interface domain schedule scheduleFits 1 (fun _ => Unit)) code) :
+    ∃ x : RunInput (ZMod 17) 3 1 8 (fun _ => Unit),
+      (oracleVerifier (fri domain schedule scheduleFits 1 8)).validAcceptance x.stmt x.tr Set.univ ∧
+      readBudget 3 schedule 1 ≤
+        ((interface domain schedule scheduleFits 1 (fun _ => Unit)).runWithCost code x).2 :=
+  exists_accepting_readBudget_le domain schedule scheduleFits 1 (fun _ => inferInstance) h
+
+-- Correctness only on accepted transcripts lets a reader skip the guard. This
+-- differs from requiring correctness everywhere and measuring a passing run.
+example {F : Type} [Field F] [DecidableEq F] {n k : ℕ}
+    (ω : SmoothCosetFftDomain n F) (s : Fin (k + 1) → ℕ+)
+    (hs : ∑ j, (s j : ℕ) ≤ n) (d : ℕ+) (l : ℕ) :
+    let A := interface ω s hs d (l := l) (fun _ => Unit)
+    let probe := fun r : Request n s d => if r.kind = .guard then 1 else 0
+    ∃ code : FreeM A.ops (Option (CPolynomial F)),
+      (∀ x : RunInput F n k l (fun _ => Unit),
+        (oracleVerifier (fri ω s hs d l)).validAcceptance x.stmt x.tr Set.univ →
+        A.run code x = A.run (program ω s hs d) x) ∧
+      WorstCaseCostBound (spec := A.ops.B) code (Sum.elim probe (fun _ => 0)) 0 := by
+  intro A probe
+  let point := PointAt.direct ω
+  let R := historyAccess ω s d point
+  let tail := some <$> readTables ω s d point
+  let M := compute ω s hs d
+  refine ⟨R.postprocess M tail, ?_, ?_⟩
+  · rintro x ⟨out, ok, _⟩
+    obtain ⟨same, deg, _⟩ := (decisionOn_eq_some_iff ω s hs d x.stmt x.tr out).mp ok
+    let y := extractionHistory s x.stmt x.tr
+    have guard : R.answer y .guard = true := by
+      change decide (y.1.2.val.size ≤ d.val) = true
+      unfold y
+      rw [same]
+      exact decide_eq_true ((CPolynomial.size_le_iff_natDegree_lt _ d.pos).mpr deg)
+    change (R.withLocal M).run (R.postprocess M tail) y =
+      (R.withLocal M).run (R.postprocess M (readInput ω s d point)) y
+    erw [Extractor.Access.run_postprocess, Extractor.Access.run_postprocess, readInput]
+    erw [Extractor.Access.run_bind, Extractor.Access.run_lift, guard]
+    rfl
+  · intro path
+    obtain ⟨p, h⟩ := R.exists_charge_postprocess_reads M tail probe path
+    have step := charge_readInput_eq ω s d probe point ⟨true, p⟩
+    change 1 + FreeM.Path.charge probe tail p = ∑ r, probe r at step
+    rw [Request.sum_eq] at step
+    simp [probe, Request.kind] at step
+    exact h.trans_le step.le
+
+
+end
+
+/-! ### The price of reading the compiled proof -/
+
+section
+
+open Extraction
+
+/-- Count the field elements read from the verifier log. -/
+private def logPrice (r : Request 3 schedule 1) : ℕ := if r.kind = .challenge then 1 else 0
+
+-- Two log reads are necessary even when all local computation and message reads are free.
+example (B : ℕ) :
+    let A := FoldLog.interface domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    let E := FoldLog.extractor domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    (∃ code : FreeM A.ops (Option (CPolynomial (ZMod 17))),
+      E.UniformlyRealizedBy A code ∧
+      WorstCaseCostBound (spec := A.ops.B) code (Sum.elim logPrice (fun _ => 0)) B) ↔
+      2 ≤ B := by
+  intro A E
+  have src := FoldLog.extractor_toSR domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+    (WitOut := fun _ => Unit)
+  have h := FoldLog.readBudget_iff domain schedule scheduleFits 1 (fun _ => inferInstance)
+    (1 / 8) (5 / 16) E logPrice B
+  rw [and_iff_right src, and_iff_right rfl, Request.sum_eq] at h
+  exact h
+
+-- Translation to state restoration forgets how an extractor handles a missing entry.
+-- The complete-view extractor rejects an empty log. A field-only program cannot
+-- implement that behavior and return the native answer on every compiler log.
+example :
+    let A := FoldLog.interface domain schedule scheduleFits 1 16 (WitOut := fun _ => Unit)
+    let E := (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+      (WitOut := fun _ _ => Unit)).toNARG (WitOut := fun _ => Unit)
+    ¬ ∃ code : FreeM A.ops (Option (CPolynomial (ZMod 17))), E.UniformlyRealizedBy A code := by
+  rintro A E ⟨code, h⟩
+  have eq := FoldLog.eq_extractor (fun _ => ()) h (SRExtractor.toSR_toNARG
+    (WitOut := fun _ => Unit)
+    (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)))
+  have bad := congrArg (fun e => (e oneInput ⟨onePath, ()⟩ () [] []).run) eq
+  have missing : completeFromLog (ambient := ([]ₒ : OracleSpec PEmpty.{1}))
+      oneInput onePath [] = none := rfl
+  simp only [E, SRExtractor.toNARG, missing, FoldLog.extractor] at bad
+  erw [OracleComp.pure_inj] at bad
+  cases bad
+
+end
+
+/-! ## Ordering the same folds -/
+
+section
+
+open Extraction PFunctor FreeM
+
+-- Descending order saves two word reads. The scan also checks two representatives
+-- instead of four. Neither comparison requires selecting a transcript.
+example (e : Equiv.Perm (Fin 2)) :
+    Extraction.budget 3 (![1, 2] ∘ Tuple.sortDesc (![1, 2] : Fin 2 → ℕ+)) 1 ≤
+      Extraction.budget 3 (![1, 2] ∘ e) 1 :=
+  budget_sortDesc_le 3 _ 1 e
+
+-- The missing fit condition would make the equality criterion false. Both later
+-- exponents saturate at zero in this one-bit domain.
+example :
+    wordReads 1 ![2, 1] = wordReads 1 ![1, 2] ∧
+    wordReads 3 ![2, 1] < wordReads 3 ![1, 2] := by
+  decide +kernel
+
+-- Reordering program budgets does not compare paths through different protocols.
+-- The sorted schedule can be computed from its entries alone.
+/-- info: ([2, 1], 10, 12) -/
+#guard_msgs in
+#eval
+  let s : Fin 2 → ℕ+ := ![1, 2]
+  let t := s ∘ Tuple.sortDesc s
+  ((List.finRange 2).map (fun i => (t i).val), wordReads 3 t, wordReads 3 s)
+
+end
 
 end Fri.KnowledgeTest

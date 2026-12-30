@@ -62,12 +62,15 @@ home_page/            site assets and assembled website root
   `Security/ExtractorAccess.lean` charges a fixed program for requests about its inputs.
   `Security/UniformKnowledgeSoundness.lean` uses this program for both plain and oracle
   extractors and proves when the resulting contract implies the measured one.
+  `NonInteractive/UniformSecurity.lean` passes the proof and both query logs through the
+  handler in the corresponding non-interactive argument.
   `StateRestoration/` holds the state-restoration game on protocol specs (`Game.lean`, whose
   docstring is the folder overview), its soundness and knowledge-soundness notions
   (`Notions.lean`) and the theorems that round-by-round soundness and knowledge soundness imply
   them (`OfRoundByRound.lean`), with one file per proof step under `OfRoundByRound/`.
   `Measured.lean` and `MeasuredOfRoundByRound.lean` hold the cost-indexed knowledge notion and its
-  proof from a measured knowledge state function.
+  proof from a measured knowledge state function. `Uniform.lean` fixes the program across
+  all statements, paths, views, converted witnesses and logs.
   `StateRestoration/Completion.lean` and `StateRestoration/Honest.lean` hold the completion and
   honest-run lemmas that the Fiat–Shamir compiler and extractor use. `Adaptive.lean` defines the
   adaptive prover and the unqualified, adaptive notions `Verifier.soundness` and
@@ -357,8 +360,36 @@ home_page/            site assets and assembled website root
   oracle. A follow-up of design record D20, section 10.4, ports that oracle and deletes both
   components.
 
+- `ProofSystem/Fri/Fibers.lean` proves that all positions in a first fold fiber have the
+  same checks. `FiberScan.lean` recovers the selected positions from one representative per
+  fiber. `ExtractionCost.lean` uses this scan in the measured extraction program.
+
 - `ProofSystem/Fri/FoldingSoundness.lean` and `QuerySoundness.lean` contain the algebraic
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
+  For the interaction-layer protocol, `UniformKnowledgeSoundness.lean` fixes one extraction
+  program for all words and transcripts. `ExtractionHistory.lean` and `ExtractionReads.lean`
+  justify copying its inputs. The arithmetic program indexes the copies by fiber address.
+  `PointTable.lean` builds all levels of the domain using `ToCompPoly/Univariate/Geometric.lean`
+  for the base row and squaring for each shorter row. `prepareProgram` shares these points
+  across runs and preserves the result and all thirteen counters. The vector implementation
+  agrees with the writer. `RealizablePaths.lean` shows when all completed paths occur on
+  actual inputs. `DomainBudget.lean` separates setup from each extraction. It gives a
+  cubic in the domain size for arbitrary arities and a quadratic when the largest arity
+  is at most a fixed multiple of the first. `ScheduleOrder.lean` shows that sorting the
+  folds by decreasing arity minimizes all thirteen bounds over permutations.
+  `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
+  game. In the random oracle model, Fiat–Shamir reconstructs the view with one verifier
+  log lookup per challenge, including one for the whole query vector.
+  `UniformFiatShamir.lean` instead runs the native program on the compiled proof.
+  `FoldLog.lean` identifies the fold challenge cells it needs and proves it can skip
+  the query vector. `ReadSensitivity.lean` and `ReadOptimality.lean` prove the exact
+  minimum worst-case price of reading the native inputs. `LogOptimality.lean` transfers
+  the minimum to the verifier log interface when extraction agrees with the named
+  state-restoration extractor.
+  `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
+  Fiat–Shamir bounds on eight points. Its constant-word test applies
+  `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and
+  one that fails at the final fold.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable
   oracle reduction; `VerifierExecution.lean` identifies its exact acceptance event and
   `InputRelation.lean` owns the input word and strict proximity language and connects them
@@ -389,6 +420,10 @@ home_page/            site assets and assembled website root
   `ArkLibTest/ProofSystem/Fri/Extraction.lean`.
   `ToCompPoly/Univariate/ArithmeticNodalInterpolation.lean` supplies the nodal interpolation
   routine and per-kind budget for final witness reconstruction.
+  [HornerMachine](../../ArkLib/ToCompPoly/Univariate/HornerMachine.lean) implements the
+  measured Horner evaluator with a counter and two temporary field values. Its fuel counts
+  requests to the arithmetic handler. `execute_fuel` computes the result and total charge
+  for any fuel, including cutoffs. The FRI runtime exercises both success and cutoff.
   `RoundConsistency.lean` connects local checks to word folding. Generic persistent-event
   state functions, adaptive accumulation, and the acceptance-to-soundness bridge live in
   `OracleReduction/Security/{BadEvents,Accumulation,Acceptance}.lean`. These proofs use that

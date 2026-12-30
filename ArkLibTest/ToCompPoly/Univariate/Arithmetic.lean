@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 import ArkLib.ToCompPoly.Univariate.ArithmeticInterpolationBound
 import ArkLib.ToCompPoly.Univariate.ArithmeticInterpolationCost
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
+import ArkLib.ToCompPoly.Univariate.HornerMachine
 import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -14,6 +15,7 @@ import Mathlib.Data.ZMod.Basic
 These classic clients guard the literal arithmetic erasure and the exact or bounded profiles
 of raw convolution, trimming, power-sum evaluation, and cached interpolation. They also compare
 the field operations of measured raw multiplication with the loop that compiled code runs.
+The Horner checks distinguish exact fuel from a budget one request short.
 -/
 
 /--
@@ -172,3 +174,30 @@ info: 'CompPoly.Arithmetic.profileArithmetic_interpolate_add_sub_le' depends on 
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms CompPoly.Arithmetic.profileArithmetic_interpolate_add_sub_le
+
+/-! ### A bounded machine for measured Horner evaluation -/
+
+open CompPoly Arithmetic Arithmetic.Horner in
+example {F : Type} [Field F] [DecidableEq F] (p : CPolynomial.Raw F) (x : F) :
+    machine.run (4 * p.size) (p, x) ≠
+      PFunctor.FreeM.map some (Subtype.val <$> evalRawHorner p x) := by
+  rw [Ne, run_eq_evalRawHorner_iff]
+  omega
+
+open CompPoly Arithmetic Arithmetic.Horner in
+example {F : Type} [Field F] [DecidableEq F] (p : CPolynomial.Raw F) (x : F) :
+    execute p x (4 * p.size + 1) = (some (CPolynomial.Raw.eval x p), linearPassProfile p.size) :=
+  execute_of_le p x le_rfl
+
+/--
+info: 'CompPoly.Arithmetic.Horner.run_eq_evalRawHorner_iff' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms CompPoly.Arithmetic.Horner.run_eq_evalRawHorner_iff
+
+open CompPoly Arithmetic Arithmetic.Horner in
+example {F : Type} [Field F] [DecidableEq F] (p : CPolynomial.Raw F) (x : F) :
+    let run := execute p x (4 * p.size)
+    (run.1, ∑ i, run.2 i) = (none, 4 * p.size) := by
+  simpa using execute_fuel p x (4 * p.size)

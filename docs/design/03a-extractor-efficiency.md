@@ -378,6 +378,15 @@ log of every supported outcome of a `Q`-bounded prover has at most `Q` counted q
 for a budget monotone in the number of counted queries, `charge_le` bounds the cost by
 `budget Q stmt` on the game's outcomes.
 
+The [uniform version](../../ArkLib/Interactive/Security/StateRestoration/Uniform.lean)
+fixes the program and budget before choosing the statement, path or completed view.
+The handler receives these three inputs, the converted witness and both logs.
+`Verifier.srKnowledgeSoundnessWithUniformResources.toMeasured` specializes the handler to
+recover the measured contract with a constant budget. In
+[FRI](../../ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean), the handler answers the native
+program's requests from the statement and completed view alone. The game still charges
+the prover's keyed queries in the error bound.
+
 `Security/StateRestoration/MeasuredOfRoundByRound.lean` proves the predicate from a measured
 knowledge state function `M`:
 `Verifier.srKnowledgeSoundnessWithResources_of_rbrKnowledgeSoundness` names the program
@@ -428,8 +437,8 @@ program computes `extractAlong` (`Fri.run_friMeasuredStages`) and bounds its cos
 `extractCostBound n s d d` (`Fri.programAlong_budget_friMeasuredStages_le`).
 [`Fri/MeasuredKnowledgeSoundness.lean`][fri-measured-ks] proves end-to-end measured knowledge
 soundness of FRI with that program and budget (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`).
-What remains open is to instantiate the measured state-restoration and Fiat–Shamir theorems for
-FRI. The
+The state-restoration and Fiat–Shamir proofs also charge the extractor's input reads
+([D17, section 8.9](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)). The
 [native composition priorities](05-roadmap.md#native-resource-composition) own the remaining
 client and resource-closure obligations.
 

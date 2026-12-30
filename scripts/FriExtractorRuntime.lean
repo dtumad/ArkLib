@@ -3,11 +3,14 @@ Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Alexander Hicks
 -/
+import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.UniformFiatShamir
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
+import ArkLib.ToCompPoly.Univariate.HornerMachine
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -16,6 +19,11 @@ import Mathlib.Algebra.Field.ZMod
 Small immutable histories exercise the named measured extractor and its exact instruction counts.
 Arithmetic corner cases protect the pinned raw-array interpolation semantics.
 On a two-point domain the native extractor also runs on inputs differing by one read.
+On eight points a mixed fold schedule uses a shared point table on three inputs.
+
+The Horner controller runs above, below and at its exact fuel threshold.
+
+Parts of this file were produced with Codex.
 -/
 
 namespace FriExtractorRuntime
@@ -288,7 +296,7 @@ private def uniformRun (w : F → F) (a : F) (q : CPolynomial F) :
     Option (CPolynomial F) × Fri.Extraction.Cost :=
   let hs : ∑ i, (schedule i : ℕ) ≤ 1 := by simp [schedule]
   let A := Fri.Extraction.interface domain2 schedule hs 1 (l := 1) (fun _ => Unit)
-  let code := Fri.Extraction.program domain2 schedule hs 1 (l := 1) (fun _ => Unit)
+  let code := Fri.Extraction.program domain2 schedule hs 1
   A.runWithCost code
     ⟨(Fin.elim0, fun _ => w), ⟨a, ⟨q, ⟨fun _ => 0, ⟨⟩⟩⟩⟩, ()⟩
 
@@ -308,9 +316,111 @@ def uniformChecks : IO Unit := do
       cost (.inl .challenge) == 0 && cost (.inl .word) == 0 &&
       arithmeticKinds.all fun i => cost (.inr i) == 0
 
+/-- Prepare the domain once, then extract from three different transcripts. The mixed
+schedule folds `X + X²` to `3 + X` at challenge `3` and then to `8` at challenge `5`. -/
+def preparedChecks : IO Unit := do
+  let s := scheduleHeterogeneous
+  let hs : ∑ i, (s i : ℕ) ≤ 3 := by decide
+  let (run, setup) := profileArithmetic
+    (Fri.Extraction.prepareProgram domain8 s hs 1 (l := 1) (fun _ => Unit))
+  check "native FRI prepares all four levels" fun _ =>
+    arithmeticCounts setup == [0, 0, 14, 0, 0, 0, 7, 0, 18]
+  let points := (profileArithmetic (Fri.PointAt.prepare domain8)).1
+  check "all fifteen points agree with direct subdomain evaluation" fun _ =>
+    (List.finRange 4).all fun r =>
+      (List.finRange (2 ^ (3 - r.val))).all fun j =>
+        (points r.val j).val == domain8.subdomain r.val j
+  let input (q : CPolynomial F) : Fri.Extraction.RunInput F 3 1 1 (fun _ => Unit) :=
+    ⟨(Fin.elim0, fun _ x => x + x * x),
+      ⟨(3 : F), ⟨fun y => (3 : F) + y, ⟨(5 : F), ⟨q, ⟨fun _ => 0, ⟨⟩⟩⟩⟩⟩⟩, ()⟩
+  let expected : CPolynomial F := CPolynomial.X + CPolynomial.X * CPolynomial.X
+  let q := CPolynomial.C (8 : F)
+  let good := run (input q)
+  let bad := run (input 0)
+  let large := run (input CPolynomial.X)
+  check "prepared extraction distinguishes a failed fold check from a failed guard" fun _ =>
+    good.1 == some expected && bad.1 == some 0 && large.1 == some 0 &&
+      good.2 (.inl .word) == 12 && bad.2 (.inl .word) == 12 &&
+      large.2 (.inl .word) == 0 && large.2 (.inl .guard) == 1
+  let A := Fri.Extraction.interface domain8 s hs 1 (l := 1) (fun _ => Unit)
+  let code := Fri.Extraction.program domain8 s hs 1
+  let compiled := Fri.FoldLog.interface domain8 s hs 1 1 (WitOut := fun _ => Unit)
+  check "native, prepared and log inputs agree on the result and thirteen charges" fun _ =>
+    [(q, good), (0, bad), (CPolynomial.X, large)].all fun (q, ready) =>
+      let x := input q
+      let p := Fri.friProtocolSpec F 3 1 1
+      let t := p.toPlainTranscript x.tr
+      let view : Interactive.TranscriptAt Interactive.plainRoles p.toPlain t.path := ⟨t, rfl⟩
+      let log := Interactive.FiatShamir.verifierLog x.stmt view
+        ([] : QueryLog ([]ₒ : OracleSpec PEmpty.{1}))
+      let fromLog := fun n =>
+        compiled.runWithCost code ⟨x.stmt, ⟨t.path, ()⟩, (), [], log.take n⟩
+      [A.runWithCost code x, fromLog 3, fromLog 2].all fun direct =>
+        direct.1 == ready.1 &&
+          [.guard, .coefficient, .challenge, .word].all
+            (fun i => direct.2 (.inl i) == ready.2 (.inl i)) &&
+          arithmeticKinds.all (fun i => direct.2 (.inr i) == ready.2 (.inr i))
+  let (point, c) := profileArithmetic (Fri.PointAt.prepare domain1)
+  check "the singleton domain has one row and no squaring" fun _ =>
+    (point 0 0).val == domain1 0 && arithmeticCounts c == [0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+private def runHorner (p : Array (ZMod 5)) (k : ℕ) (value : Option (ZMod 5)) : IO Unit := do
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  let (answer, charges) := Arithmetic.Horner.execute p 2 k
+  let visits := charges .coefficientRead + charges .mul + charges .add + charges .metadata
+  unless answer == value && visits == min k (4 * p.size + 1) do
+    throw <| IO.userError s!"Horner failed on {p.size} coefficients with {k} requests"
+
+/-- Exercise the actual machine at, above and below the exact fuel threshold. -/
+def hornerChecks : IO Unit := do
+  runHorner #[] 0 none
+  runHorner #[] 1 (some 0)
+  runHorner #[1, 2, 3] 4 none
+  runHorner #[1, 2, 3] 12 none
+  runHorner #[1, 2, 3] 13 (some 2)
+  runHorner #[1, 2, 3] 14 (some 2)
+  runHorner #[1, 2, 3, 0] 16 none
+  runHorner #[1, 2, 3, 0] 17 (some 2)
+  IO.println "Horner machine passed controller and fuel checks"
+
+/-- Exercise both exits from the compiled scan and check the number of tests. -/
+def filterChecks : IO Unit := do
+  let p (i : Fin 9) := decide (i.val % 2 = 1)
+  let probe (i : Fin 9) : OracleComp (ArithmeticSpec F) {b : Bool // b = p i} := do
+    Arithmetic.tick
+    pure ⟨p i, rfl⟩
+  let run (m i r : ℕ) :=
+    let (xs, price) := profileArithmetic (Fri.takeFilterFromProgram (F := F) p probe m i r)
+    (xs.val.map Fin.val, price .metadata)
+  check "the scan stops after enough hits" fun _ ↦ run 2 0 9 == ([1, 3], 4)
+  check "the scan stops after the test budget" fun _ ↦ run 3 2 4 == ([3, 5], 4)
+  check "the scan respects the end of the domain" fun _ ↦ run 3 5 8 == ([5, 7], 4)
+  check "the scan skips all tests for a zero cap" fun _ ↦ run 0 0 9 == ([], 0)
+
+/-- Exercise the measured native scan on a full first block, an empty block and a
+single passing offset. The latter supplies both selected positions. -/
+def fiberChecks : IO Unit := do
+  let run := fun (w : F → F) (expected : List ℕ) (tested : ℕ) =>
+    let word := fun _ : Fin 1 => w
+    let result := profileArithmetic
+      (Fri.scanProgram domain8 schedule (by decide) 1 word challenges 0)
+    let one := fun z => (profileArithmetic
+      (Fri.positionCheckProgram domain8 schedule (by decide) word challenges 0 z)).2
+    let paid := (((List.finRange (2 ^ 3)).take tested).map one).sum
+    result.1.val.map Fin.val == expected &&
+      arithmeticCounts result.2 == arithmeticCounts paid
+  check "first block stops early at the cap" fun _ => run (fun _ => 0) [0, 1] 2
+  check "one representative per failed fiber" fun _ => run (fun _ => 1) [] 4
+  check "passing offsets repeat in order with no extra checks" fun _ =>
+    run (fun x => if x = 3 ∨ x = -3 then 0 else 1) [0, 4] 4
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
+  FriExtractorRuntime.hornerChecks
   FriExtractorRuntime.extractorChecks
+  FriExtractorRuntime.fiberChecks
+  FriExtractorRuntime.filterChecks
   FriExtractorRuntime.uniformChecks
+  FriExtractorRuntime.preparedChecks

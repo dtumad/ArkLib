@@ -200,8 +200,7 @@ entry says so, the specification is not claimed to be executable.
   `Fri.friMeasuredStages` and `Fri.friMeasuredKnowledgeStateFunction`, proves that their composed
   program computes `extractAlong`, and bounds its cost.
   `Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources` proves straight-line knowledge soundness of
-  FRI with that extractor and budget. No production protocol instantiates the
-  state-restoration theorems yet. The old generic implementation that lived under
+  FRI with that extractor and budget. The old generic implementation that lived under
   `ArkLib/Interactive/Oracle/` was retired, and that path now holds current oracle modules; the
   [migration list](docs/design/interaction-layer/migration-list.md) records its replacements. The
   [interaction-layer status page](docs/design/00-current-status.md) has the details.
@@ -212,11 +211,10 @@ entry says so, the specification is not claimed to be executable.
   stages for knowledge state functions
   (`Interactive/Security/RoundByRound/MeasuredExtraction.lean`).
   Composition (`MeasuredStages.programAlong`) preserves the named extractor and sums its stage
-  budgets. FRI's measured stages are the production client, and
-  `Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources` is FRI's end-to-end measured
-  knowledge-soundness theorem. State-restoration and Fiat–Shamir knowledge soundness have
-  measured forms ([D23](docs/design/interaction-rebuild/D23-resource-indexed-security.md)),
-  which FRI does not instantiate yet. The
+  budgets. FRI has measured knowledge soundness for
+  [state restoration](ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean) and
+  [Fiat–Shamir](ArkLib/ProofSystem/Fri/UniformFiatShamir.lean). The fixed extractor
+  for the compiled verifier retains the native budget for input reads and arithmetic. The
   [extractor-efficiency design](docs/design/03a-extractor-efficiency.md) states their accounting scope.
 - **Commitment games**: binding and extractability experiments that keep the oracle state left by
   setup ([`Commitments/Functional/Basic.lean`](ArkLib/Commitments/Functional/Basic.lean)).

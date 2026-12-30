@@ -262,25 +262,31 @@ For `i = k` it is the point at which the verifier evaluates the final polynomial
 def foldPoint (z : Fin (2 ^ n)) (i : Fin (k + 1)) : F :=
   ω z ^ 2 ^ foldingPrefix s i.succ
 
+/-- The location in the current word of a single interpolation node. -/
+def fiberAddress (z : Fin (2 ^ n)) (i : Fin (k + 1)) (t : Fin (2 ^ (s i : ℕ))) :
+    Fin (2 ^ (n - foldingPrefix s i.castSucc)) :=
+  fiberIndex (le_sub_foldingPrefix s hs i) (sqFoldMapGen z) t
+
 /-- **The points that the query `z` reads from word `i`**: the `2 ^ s i` points of the domain
 `ω.subdomain (foldingPrefix s i)` of word `i` at the indices `fiberIndex`. Their `2 ^ s i`-th power
 is `foldPoint ω s z i` (`fiberPoint_pow`). The proof `hs` that the folds fit in the domain makes
 them distinct (`fiberPoint_injective`). -/
 def fiberPoint (z : Fin (2 ^ n)) (i : Fin (k + 1)) (t : Fin (2 ^ (s i : ℕ))) : F :=
-  ω.subdomain (foldingPrefix s i.castSucc)
-    (fiberIndex (le_sub_foldingPrefix s hs i) (sqFoldMapGen (i := foldingPrefix s i.castSucc) z) t)
+  ω.subdomain (foldingPrefix s i.castSucc) (fiberAddress s hs z i t)
 
 /-- The points that a query reads from word `i` are `2 ^ s i` distinct points. -/
 theorem fiberPoint_injective (z : Fin (2 ^ n)) (i : Fin (k + 1)) :
     Function.Injective (fiberPoint ω s hs z i) :=
-  (CosetFftDomainClass.injective _).comp (fiberIndex_injective _ _)
+  (CosetFftDomainClass.injective _).comp
+    (fiberIndex_injective (le_sub_foldingPrefix s hs i) (sqFoldMapGen z))
 
 /-- **The points of a fiber fold to the next point**: the `2 ^ s i`-th power of every point that
 the query `z` reads from word `i` is `foldPoint ω s z i`. -/
 theorem fiberPoint_pow (z : Fin (2 ^ n)) (i : Fin (k + 1)) (t : Fin (2 ^ (s i : ℕ))) :
     fiberPoint ω s hs z i t ^ 2 ^ (s i : ℕ) = foldPoint ω s z i := by
-  rw [fiberPoint, fiberIndex_pow, CosetFftDomainClass.pow_eq_subdomain_sqFoldMapGen, ← pow_mul,
-    ← pow_add, foldPoint, foldingPrefix_succ]
+  rw [fiberPoint, fiberAddress, fiberIndex_pow,
+    CosetFftDomainClass.pow_eq_subdomain_sqFoldMapGen, ← pow_mul, ← pow_add, foldPoint,
+    foldingPrefix_succ]
 
 /-! ### The query program -/
 

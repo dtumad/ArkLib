@@ -6,6 +6,7 @@ Authors: Devon Tuma
 module
 
 public import PolyFun.PFunctor.Free.Cost.Measured
+import PolyFun.PFunctor.Free.Path.Observation
 public import VCVio.OracleComp.QueryTracking.DeterminedCost
 import VCVio.OracleComp.SimSemantics.SimulateQ.Option
 
@@ -17,7 +18,8 @@ The program, the types of the answers and the price list are fixed before any in
 An operation that costs zero must give the same answer on every input.
 
 `Access.runWithCost` uses VCVio's writer to charge each request when the program makes it.
-`Access.runWithCost_eq` identifies the recorded cost with the charge of the selected path.
+`Access.runWithCost_eq_runLog` sums the prices in log order. `Access.runWithCost_eq` identifies
+this sum with the charge of the selected path.
 
 `Access.path_eq_of_agree_of_charge_le` shows what the charge of a single run tells us. Any
 other input agreeing on answers to operations affordable within that charge selects the same
@@ -52,6 +54,13 @@ namespace Access
 
 variable {Input Kind α β : Type} (A : Access Input Kind)
 
+/-- Adapt the input seen by the handler while keeping the operations and their prices. -/
+def contramap {X : Type} (f : X → Input) : Access X Kind where
+  ops := A.ops
+  answer := A.answer ∘ f
+  cost := A.cost
+  zero_eq op h x y := A.zero_eq op h (f x) (f y)
+
 /-- Supply the input to the handler and execute the fixed program. -/
 def run (code : FreeM A.ops α) (x : Input) : α :=
   (code.liftM fun op => (pure (A.answer x op) : Id _)).run
@@ -61,11 +70,19 @@ open OracleComp in
 def runWithCost (code : FreeM A.ops α) (x : Input) : α × (Kind → ℕ) :=
   (simulateQ ((QueryImpl.ofFn (spec := A.ops.B) (A.answer x)).withAddCost A.cost) code).runAdd
 
+open OracleComp in
+/-- The query log of this run accounts for every request, including repeated reads. -/
+theorem runWithCost_eq_runLog (code : FreeM A.ops α) (x : Input) :
+    A.runWithCost code x =
+      (A.run code x, ((runLog (QueryImpl.ofFn (spec := A.ops.B) (A.answer x)) code).map
+        fun e => A.cost e.1).sum) :=
+  runAdd_withAddCost_eq_runLog (QueryImpl.ofFn (spec := A.ops.B) (A.answer x)) A.cost code
+
 /-- The writer preserves the result and records the charge of the path selected by the input. -/
 theorem runWithCost_eq (code : FreeM A.ops α) (x : Input) :
     A.runWithCost code x =
       (A.run code x, Path.charge A.cost code (Path.ofHandler (A.answer x) code)) := by
-  rw [runWithCost, AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id, output_ofHandler]
+  rw [runWithCost_eq_runLog, OracleComp.runLog_eq_trace, Path.charge_eq_traceList_charge]
   rfl
 
 /-- Every path through the fixed program fits `budget`, even if no input gives that sequence
@@ -134,13 +151,8 @@ theorem path_eq_of_agree_of_charge_le (x y : Input)
     (h : Path.charge A.cost code (Path.ofHandler (A.answer x) code) ≤ budget)
     (agree : ∀ op, A.cost op ≤ budget → A.answer x op = A.answer y op) :
     Path.ofHandler (A.answer x) code = Path.ofHandler (A.answer y) code := by
-  refine (Path.ofHandler_eq_of_agree_positions _ _ _ ?_).symm
-  intro op hop
-  apply Eq.symm
-  apply agree
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hop
-  rw [Path.charge_eq_traceList_charge, TraceList.charge] at h
-  exact (List.le_sum_of_mem (List.mem_map.mpr ⟨i, hi, rfl⟩)).trans h
+  exact (Path.ofHandler_eq_of_agree_of_charge_le A.cost (A.answer x) (A.answer y) code h
+    fun op hop => (agree op hop).symm).symm
 
 /-- The same agreement suffices for the two results to coincide. -/
 theorem run_eq_of_agree_of_charge_le (x y : Input)

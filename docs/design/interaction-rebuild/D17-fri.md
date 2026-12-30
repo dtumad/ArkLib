@@ -28,6 +28,9 @@ The whole protocol is one `protocol` block that calls its rounds. The files are 
   extractor of that state function, its program and its budget (section 8.7).
 - `ExtractionHistory.lean`, `ExtractionReads.lean` and `UniformKnowledgeSoundness.lean`
   give one program for that extractor and bound its input reads and arithmetic (section 8.8).
+- `DomainBudget.lean` bounds the total count in terms of the domain size (section 8.8).
+- `MeasuredFiatShamir.lean`, `FoldLog.lean` and `UniformFiatShamir.lean` cover state restoration
+  and extraction from the Fiat–Shamir verifier log (section 8.9).
 - `Batched/Protocol.lean`, `Batched/Completeness.lean`, `Batched/Soundness.lean` and
   `Batched/Knowledge.lean`: batched FRI, one block that runs the batching round and then `fri`,
   with its completeness, soundness and round-by-round knowledge soundness (section 9).
@@ -729,29 +732,30 @@ and `OracleVerifier.appendKnowledgeStateFunction`, each with a local boundedness
 
 ### 8.6 What is not proved
 
-- **Knowledge soundness and its transforms.** The interaction layer derives state-restoration and
-  Fiat–Shamir knowledge soundness from round-by-round knowledge soundness of a plain verifier
-  (`Verifier.srKnowledgeSoundness_of_rbrKnowledgeSoundness`,
-  `Verifier.fiatShamir_knowledgeSoundness_of_rbrKnowledgeSoundness`). Both take the sampler
-  `challengeQueryImpl` of the plain protocol. `fri_rbrKnowledgeSoundness` is stated for the oracle
-  verifier with the sampler `uniformDraw` of the oracle protocol. No lemma relates the two
-  samplers for `toPlain`, and no corollary is stated (intended, not existing).
-- **Extraction cost.** The extractor runs at most `2 ^ n` position checks, each of `k + 1` fold
-  checks, and one interpolation on at most `D` nodes. The scan holds at most `D` positions at a
-  time (`takeFilterFin`). `ExtractionCost.lean` gives the extractor, scan and interpolation
+- **Running time.** The operation counts in sections 8.7–8.9 leave the per-round time
+  bound of BCFW25 Definition 4.2 open.
+- **Extraction cost.** The measured program tests at most `W = 2 ^ (n - s 0)` positions,
+  one per fiber of the first fold. Equal first fold indices give equal later indices.
+  All the checks therefore agree within a fiber, even for inconsistent words
+  (`foldConsistent_eq_of_first_eq`). The program scans the first block of `W` positions
+  in order and stops if `D` pass. It repeats the passing offsets in subsequent blocks
+  up to the same cap. This recovers exactly the ordered list of the original scan
+  (`liftPositions_eq`). The individual word values at those positions still enter the
+  interpolation separately. Index arithmetic and list operations have no charge here.
+  `ExtractionCost.lean` gives the extractor, scan and interpolation
   together, as a program over `CompPoly.ArithmeticSpec F` (`extractProgram`). Each fold check
   interpolates the word at the `2 ^ s i` fiber points with `interpolateNodal`, evaluates the
   interpolant at `α i` by Horner's method and makes one equality test. The program returns
   `extractPolynomial` (`profileArithmetic_extractProgram_fst`).
   - *Budget.* For a final polynomial of at most `e` coefficients, the program's instructions on
     every execution path are at most `extractCostBound n s d e` for each kind
-    (`profileArithmetic_extractProgram_le`). This budget charges every position all `k + 1` fold
+    (`profileArithmetic_extractProgram_le`). The budget charges each representative all `k + 1` fold
     checks. It charges the final interpolation `nodalInterpolationProfileBoundUpTo D`, the
     componentwise maximum of `nodalInterpolationProfileBound` over at most `D` nodes, because that
     bound is not monotone in the number of nodes. No single node count need maximize every
     coordinate: at `D = 4` the maximum of `add` comes from four nodes and the maximum of `eq` from
     three. The additions, subtractions, multiplications, inversions and equality tests of the
-    budget are each at most `2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2`, where `M`
+    budget are each at most `W * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2`, where `M`
     is a common upper bound on the fiber sizes `2 ^ s j` (`extractCostBound_le`). The term
     `8 * D ^ 2` budgets the final interpolation through the cap `D` on the number of kept
     positions.
@@ -777,10 +781,6 @@ and `OracleVerifier.appendKnowledgeStateFunction`, each with a local boundedness
     (`Fri/Spec/Extraction/*Cost.lean`) are for the legacy program.
   - *The measured state function.* Section 8.7 gives `extractBudgetedProgram` as the program of
     the query round's leaf stage, behind a guard on the size of `q`.
-- **State-restoration knowledge with a measured extractor.** The straight-line form is proved
-  (`fri_nonAdaptiveKnowledgeSoundnessWithResources`, section 8.7). A state-restoration knowledge
-  theorem for `fri` whose extractor is the composed program of section 8.7, with its budget, is
-  intended, not existing. The Choreo state-restoration theorem (#1765) has no measured form yet.
 - **Batched FRI.** Knowledge soundness of `batchedFri` is proved (section 9.4). Its extractor
   decodes the input words with `Classical.epsilon` and is not computable. A computable decoder for
   joint proximity is intended, not existing.
@@ -817,7 +817,7 @@ instruction set, with costs in `CompPoly.ArithmeticCost`.
   the extraction along the transcript (`run_friMeasuredStages`) and its budget is at most
   `extractCostBound n s d d` (`programAlong_budget_friMeasuredStages_le`). Its additions,
   subtractions, multiplications, inversions and equality tests are each at most
-  `2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * (2 ^ (∑ j, s j) * d) ^ 2`, where `M` is a
+  `W * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * (2 ^ (∑ j, s j) * d) ^ 2`, where `M` is a
   common upper bound on the fiber sizes `2 ^ s j`, as in section 8.6
   (`programAlong_budget_friMeasuredStages_le_closedForm`).
 - **Measured composition.** `ArkLib/Interactive/Security/Composition/MeasuredStages.lean` composes
@@ -887,9 +887,25 @@ one coordinate, so no call can escape this count.
 and every arithmetic count, including the effect of stopping a scan early.
 `Extraction.runWithCost_program` gives the exact result and cost. When the guard passes,
 the read vector adds to the actual arithmetic profile of `extractProgram` on the original
-words. The budget for that profile remains `extractCostBound n s d d`. The count excludes the handler's work to
-recover the history, the computation of domain and fiber points, and the searches in the
-local copies. There is no running-time bound.
+words. The budget for that profile remains `extractCostBound n s d d`. The arithmetic program reads the
+copies by domain index. `extractProgram_tables` proves that indexing gives the same
+sequence of operations as direct evaluation. Preparing all domain points once costs
+`5 * 2 ^ n + n - 4` instructions (`Extraction.length_prepareProgram`). The per-run
+count excludes that setup, the work to recover the history and the implementation
+of the table accesses. There is no running-time bound.
+
+Every completed path of this particular program occurs on a transcript, provided
+each transcript admits an output witness. Each address is read at most once and
+each arithmetic request has only one possible reply. The [realization proof](../../../ArkLib/ProofSystem/Fri/RealizablePaths.lean)
+builds a transcript even for an arbitrary array of low coefficients and either
+answer to the size test. Consequently, `Extraction.costAtMost_program_iff` identifies
+the worst-case bounds with the bounds on all instrumented runs. These include
+rejected transcripts. Without an available witness, the set of runs could be empty.
+
+`Extraction.runWithPoints_eq` identifies a vector of thirteen counters with the
+writer result in every coordinate. It also preserves the extracted polynomial.
+The point table can be prepared once and reused. Index arithmetic and the local
+cost of implementing a handler lie outside these counts.
 
 For one fold, consider the all-one word and final polynomial `1`. Changing the word to all
 zeros changes the extracted polynomial. So does changing the final polynomial to `1 + X^d`,
@@ -903,6 +919,90 @@ polynomial costs one guard read. The [compiled checks](../../../scripts/FriExtra
 use a two-point domain. The identity word, challenge zero and final polynomial zero
 give `X`. Changing either word cell, the challenge or the constant coefficient in
 isolation gives zero.
+
+Let `N = 2 ^ n`. If the interpolation cap `D = 2 ^ (∑ i, s i) * d` satisfies `D ≤ N`,
+[`Extraction.total_budget_le`](../../../ArkLib/ProofSystem/Fri/DomainBudget.lean) bounds
+the sum of all thirteen counts by `24 * N ^ 3 + 115 * N ^ 2 + 174 * N + 2`.
+For fold arities `2 ^ (s i) ≤ M`, `Extraction.total_budget_le_of_arity_le` gives
+`(24 * M + 115) * N ^ 2 + 174 * N + 2`. These bounds use the domain cardinality.
+`Extraction.familyPolyCost_program` packages the cubic for families of native programs.
+
+A quadratic estimate also holds when the arities grow. Let `A` be the first arity
+and suppose each arity is at most `r * A`. The scan tests at most `N / A`
+representatives. Their number cancels the factor `A` in the bound on the sum of
+squared arities. `Extraction.total_budget_le_of_relative_arity` bounds all thirteen
+counts together by `(24 * r + 115) * N ^ 2 + 174 * N + 2`. Including setup, the
+bound on the combined path length is `(24 * r + 115) * N ^ 2 + 180 * N`.
+
+Among permutations of fixed folds, a largest fold first gives `r = 1` and minimizes
+all nine arithmetic bounds. Putting the arities in nonincreasing order also minimizes
+the read counts. Larger early folds shrink the intermediate words.
+[`Extraction.budget_sortDesc_le`](../../../ArkLib/ProofSystem/Fri/ScheduleOrder.lean)
+proves both comparisons. When the sum of fold exponents fits in `n`, a permutation
+of a nonincreasing schedule ties its total budget exactly when the arity sequence
+is unchanged. These comparisons concern bounds on declared work. A new order can
+change the protocol, its error and which checks actually run.
+
+### 8.9 Extraction from verifier logs
+
+[`MeasuredFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean)
+proves `fri_toPlain_srKnowledgeSoundnessWithUniformResources`. The code of section 8.8
+is fixed before the statement, path, completed view, converted witness and logs are
+known. Only the handler sees them. In FRI it answers requests from the statement
+and completed view, ignoring the other inputs. Specializing the handler gives
+`fri_toPlain_srKnowledgeSoundnessWithResources`. For an adaptive prover
+making at most `Q` counted queries, `friSRError` adds `Q` times the largest round error
+to the closed-form error of section 8.7. Every keyed challenge query must count.
+
+Two Fiat–Shamir extractors satisfy that bound in the random oracle model. The failure
+event requires a valid decoded output witness and no valid extracted input witness.
+The extractor in `fri_toPlain_fiatShamir_knowledgeSoundnessWithResources` reconstructs
+the view with up to `k + 2` extra keyed lookups, counting the query vector as one reply.
+[`UniformFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/UniformFiatShamir.lean)
+proves `fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources` with the native
+program and its budget. The statement supplies the first word. The proof path supplies
+the other words and the final polynomial. After a successful guard, the extractor reads
+one field from each of the first `k + 1` verifier log cells. It skips the final vector
+of query positions (`FoldLog.history_eq_of_take_eq`).
+
+[`FoldLog.history_verifierLog`](../../../ArkLib/ProofSystem/Fri/FoldLog.lean) recovers the
+native history on every compiler log, including those of rejected transcripts.
+`FoldLog.extractor_toSR` identifies the translated extractor with `friSRExtractor`,
+so `Verifier.fiatShamir_knowledgeSoundness_iff_sr` transfers the error bound.
+`FoldLog.runWithCost_program` gives the result and exact charges even on arbitrary logs.
+The reader supplies the field element zero for a missing or non-field cell. It does
+not authenticate the log. List traversal and node decoding are outside the count.
+
+### 8.10 Which reads are necessary?
+
+Fix the native read interface. Give each address any nonnegative additive price,
+and charge zero for local operations. A program implementing guarded interpolation
+on all inputs can meet a budget exactly when a single visit to each address fits
+that budget (`Extraction.readBudget_iff`). Every transcript must admit an output
+witness. Arithmetic has the separate upper bound from section 8.8.
+
+The [sensitivity argument](../../../ArkLib/ProofSystem/Fri/ReadSensitivity.lean)
+forces the guard and all low coefficients on every nonzero output.
+The [parity argument](../../../ArkLib/ProofSystem/Fri/ReadOptimality.lean)
+forces the remaining reads together. It constructs two possible replies per word
+cell and challenge, with the final polynomial fixed at one. An odd number of
+assignments yield a nonzero output. If each such path omitted a varying address,
+choosing one such bit per path and flipping it would pair all those assignments.
+
+For every implementation there is an accepting transcript that forces every read.
+The position at
+which all checks pass can be repeated across the query vector. Acceptance here
+uses the universal output relation. This argument gives no estimate of how likely
+that transcript is. Correctness on all inputs matters. On accepted transcripts
+alone a program could assume the size check passes.
+
+For compiled proofs, require the extractor to translate back to the named
+state-restoration extractor. With the field projections of section 8.9,
+[`FoldLog.readBudget_iff`](../../../ArkLib/ProofSystem/Fri/LogOptimality.lean)
+also determines the extractor on malformed logs. The program can observe only a
+history, and every projected history occurs on a source transcript. A program that
+rejects an empty log needs information beyond those projections. The knowledge
+error alone does not require agreement with the named extractor.
 
 ## 9. Batched FRI
 

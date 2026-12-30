@@ -14,6 +14,8 @@ import all CompPoly.Univariate.Raw.Ops
 
 /-!
 # Coefficient-array bounds for canonical polynomials
+
+The equivalence between a positive size cap and the strict degree bound was produced with Codex.
 -/
 
 @[expose] public section
@@ -55,6 +57,14 @@ theorem size_le_natDegree_add_one {R : Type} [Zero R] (p : CPolynomial R) :
 theorem size_le_of_natDegree_lt {R : Type} [Zero R] (p : CPolynomial R) {d : ℕ}
     (h : p.natDegree < d) : p.val.size ≤ d :=
   (size_le_natDegree_add_one p).trans (Nat.succ_le_of_lt h)
+
+/-- For a positive cap, the array length test used by extraction is exactly
+the strict degree test used by the verifier. -/
+theorem size_le_iff_natDegree_lt {R : Type} [Zero R] (p : CPolynomial R) {d : ℕ}
+    (hd : 0 < d) : p.val.size ≤ d ↔ p.natDegree < d := by
+  cases hs : p.val.size with
+  | zero => simp [natDegree, hs, hd]
+  | succ m => simp [natDegree, hs]
 
 /-- Canonical multiplication stores no more coefficients than its padded convolution. -/
 theorem size_mul_le {R : Type} [Semiring R] [BEq R] [LawfulBEq R]
