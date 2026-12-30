@@ -21,7 +21,7 @@ An operation that costs zero must give the same answer on every input.
 
 `Access.path_eq_of_agree_of_charge_le` shows what the charge of a single run tells us. Any
 other input agreeing on answers to operations affordable within that charge selects the same
-path. In particular, a program with budget zero returns a constant.
+path. If even one run costs zero, the result is constant on all inputs.
 
 The choice of operations still matters. A field lookup and a request for the entire witness
 can each cost one in different interfaces. The budget counts declared operations only. It
@@ -164,10 +164,17 @@ theorem run_eq_of_agree (h : A.CostAtMost code budget) (x y : Input)
     A.run code x = A.run code y :=
   A.run_eq_of_agree_of_charge_le x y (h _) agree
 
+/-- One run with zero recorded cost forces the same result on every input. -/
+theorem run_eq_of_zero_cost (x y : Input) (h : (A.runWithCost code x).2 = 0) :
+    A.run code x = A.run code y := by
+  rw [runWithCost_eq] at h
+  exact A.run_eq_of_agree_of_charge_le x y h.le fun op hop =>
+    A.zero_eq op (nonpos_iff_eq_zero.mp hop) x y
+
 /-- Every program that fits the zero budget gives the same result on every input. -/
 theorem run_eq_of_zero (h : A.CostAtMost code 0) (x y : Input) :
     A.run code x = A.run code y :=
-  A.run_eq_of_agree h x y fun op hop => A.zero_eq op (nonpos_iff_eq_zero.mp hop) x y
+  A.run_eq_of_zero_cost x y (nonpos_iff_eq_zero.mp (h.runWithCost_le x))
 
 /-! ## Local computation on the results of charged reads -/
 

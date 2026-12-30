@@ -303,8 +303,8 @@ for every operation.
 `Access.runWithCost` runs the program with VCVio's `QueryImpl.withAddCost` and returns
 the result and the cost together. The recorded cost equals the charge of the path selected by
 the input (`runWithCost_eq`). If a second input agrees on every operation affordable at that
-cost, it selects the same path (`path_eq_of_agree_of_charge_le`). At budget zero the result
-is constant.
+cost, it selects the same path (`path_eq_of_agree_of_charge_le`). If a single run costs zero,
+the program returns the same result on every input (`run_eq_of_zero_cost`).
 
 `Access.postprocess` lets a fixed program pass its result to an existing `MeasuredProgram`.
 The local program sees only that result. Its budget adds to the read budget. For an oracle

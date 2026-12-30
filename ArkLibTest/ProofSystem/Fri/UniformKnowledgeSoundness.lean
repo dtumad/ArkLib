@@ -129,20 +129,21 @@ private theorem run_input {J : Type}
   rw [friStraightLineExtractor_run, OracleComp.pure_inj] at eq
   exact eq.symm
 
--- Every fixed program for this extractor needs a charged read, for every lawful access model.
+-- Every run of every fixed implementation pays a positive charge in some coordinate.
 example {J : Type}
     (A : Extractor.Access
       (Extractor.OracleInput (friProtocolSpec F n 0 l)
         ((Fin 0 → F) × (historySlot F 0).bundle.Data) (fun _ => Unit)) J)
     (code : FreeM A.ops (Option (CPolynomial F)))
     (h : (friStraightLineExtractor ω s hs d l θ δ).UniformlyRealizedBy A code) :
-    ¬ A.CostAtMost code 0 := by
-  intro hzero
+    ∀ x, (A.runWithCost code x).2 ≠ 0 := by
+  intro x hzero
   have hz := run_input ω d s hs l θ δ A code h 0 1
   have ho := run_input ω d s hs l θ δ A code h 1 1
   rw [guarded_zero] at hz
   rw [guarded_one] at ho
-  exact zero_ne_one (Option.some.inj (hz.symm.trans ((A.run_eq_of_zero hzero _ _).trans ho)))
+  have same := fun y => A.run_eq_of_zero_cost x y hzero
+  exact zero_ne_one (Option.some.inj (((same _).trans hz).symm.trans ((same _).trans ho)))
 
 private theorem oversized :
     ¬ (1 + CPolynomial.monomial d.val (1 : F)).val.size ≤ d.val := by
