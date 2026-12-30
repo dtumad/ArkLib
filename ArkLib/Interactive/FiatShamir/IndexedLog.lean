@@ -24,6 +24,11 @@ The cost includes one indexed probe per visited challenge, including a failing p
 cells if the reader is correct on arbitrary logs of the given length and the cell
 type has two distinct elements.
 
+If the input is known to be a reconstructed log, correctness on those logs
+alone forces a read of each challenge with two possible answers. With this
+hypothesis on every challenge, `verifierLog_budget_iff` gives the exact minimum
+worst-case probe count.
+
 A cell contains the entire query and reply. This can include a function-valued
 statement, earlier messages or a vector of positions. Index calculation, list traversal,
 key comparison and the size of a cell are outside the cost model.
@@ -63,9 +68,47 @@ theorem Generic.Transcript.length_challengeEntries {P : PFunctor.{u, 0}}
     · rw [List.length_cons, List.length_map, card_challengeNodesOn_receiver h, ih]
     · rw [List.length_map, card_challengeNodesOn_sender h, ih]
 
-namespace FiatShamir
+/-- A plain challenge does not select the next branch. Its answer can change at
+one index while the prover messages and the other challenge answers stay fixed. -/
+theorem Generic.Transcript.exists_set_challenge (tr : Interactive.Transcript protocol)
+    {e : Sigma (challengeSpec plainRoles protocol)} (he : e ∈ tr.challengeEntries)
+    (value : challengeSpec plainRoles protocol e.1) :
+    ∃ other : Interactive.Transcript protocol, other.path = tr.path ∧
+      other.challengeEntries =
+        tr.challengeEntries.set (ChallengeNode.entryIndex e.1) ⟨e.1, value⟩ := by
+  induction protocol using FreeM.rec with
+  | pure _ => exact False.elim (List.not_mem_nil he)
+  | liftBind a rest ih =>
+    obtain ⟨x, tail⟩ := tr
+    cases a with
+    | message X =>
+      change Interactive.Transcript (rest x) at tail
+      let lift := ChallengeNode.liftEntry (roles := plainRoles) (next := rest) x
+      change e ∈ tail.challengeEntries.map lift at he
+      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+      obtain ⟨other, hp, update⟩ := ih x tail hf value
+      refine ⟨⟨x, other⟩, congrArg (Sigma.mk x) hp, ?_⟩
+      change other.challengeEntries.map lift = _
+      rw [update, List.map_set]
+      rfl
+    | challenge C =>
+      change Interactive.Transcript (rest ()) at tail
+      let lift := ChallengeNode.liftEntry (roles := plainRoles) (next := rest) ()
+      let first : Sigma (challengeSpec plainRoles (.liftBind (.challenge C) rest)) :=
+        ⟨⟨.inl ⟨⟩, rfl⟩, x⟩
+      change e ∈ first :: tail.challengeEntries.map lift at he
+      rcases List.mem_cons.mp he with rfl | he
+      · exact ⟨⟨value, tail⟩, rfl, rfl⟩
+      obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+      obtain ⟨other, hp, update⟩ := ih () tail hf value
+      refine ⟨⟨x, other⟩, congrArg (Sigma.mk ()) hp, ?_⟩
+      change first :: other.challengeEntries.map lift =
+        (first :: tail.challengeEntries.map lift).set (ChallengeNode.entryIndex f.1 + 1)
+          ⟨(lift f).1, value⟩
+      rw [update, List.map_set, List.set_cons_succ]
+      rfl
 
-variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)]
+namespace FiatShamir
 
 /-- A single request for a raw cell of the verifier log. -/
 abbrev cellInterface (spec : OracleSpec ι) : PFunctor.{0, 0} :=
@@ -80,6 +123,45 @@ def challengeCell (ambient' : OracleSpec ι) (S : Type) (p : ProtocolSpec) :
   toFunB _ cell := cell.bind fun
     | ⟨.inl _, _⟩ => none
     | ⟨.inr key, value⟩ => some ⟨key, value⟩
+
+/-- Even a reader promised a reconstructed verifier log must visit each challenge
+with two possible replies. Correctness is only required over the views at one fixed
+statement, prover path and decision suffix. -/
+theorem mem_positions_verifierLog (stmt : StmtIn) {path : Path protocol}
+    (view : TranscriptAt plainRoles protocol path) (decision : QueryLog ambient)
+    (code : FreeM (cellInterface World) (Option (TranscriptAt plainRoles protocol path)))
+    (correct : ∀ v : TranscriptAt plainRoles protocol path,
+      code.output (Path.ofHandler (fun i : ℕ => (verifierLog stmt v decision)[i]?) code) =
+        some v)
+    {e : Sigma (challengeSpec plainRoles protocol)} (he : e ∈ view.val.challengeEntries)
+    [two : Nontrivial (challengeSpec plainRoles protocol e.1)] :
+    ChallengeNode.entryIndex e.1 ∈ Path.positions code
+      (Path.ofHandler (fun i : ℕ => (verifierLog stmt view decision)[i]?) code) := by
+  obtain ⟨value, ne⟩ := exists_ne e.2
+  obtain ⟨tr, hp, changed⟩ := view.val.exists_set_challenge he value
+  let other : TranscriptAt plainRoles protocol path := ⟨tr, hp.trans view.property⟩
+  have hi := (List.getElem?_eq_some_iff.mp (view.val.getElem?_challengeEntries he)).choose
+  have set : verifierLog stmt other decision =
+      (verifierLog stmt view decision).set (ChallengeNode.entryIndex e.1)
+        ⟨.inr (stmt, e.1), value⟩ := by
+    simp only [verifierLog, QueryLog.inr, other, changed, List.map_set]
+    rw [List.set_append_left _ _ (by simpa only [List.length_map] using hi)]
+  by_contra miss
+  have same : other = view := by
+    apply Option.some.inj
+    rw [← correct other, ← correct view, set]
+    congr 1
+    apply Path.ofHandler_eq_of_agree_positions
+    intro j hj
+    exact List.getElem?_set_ne (i := ChallengeNode.entryIndex e.1) (j := j)
+      fun eq => miss (eq ▸ hj)
+  change other.val.challengeEntries = _ at changed
+  rw [same] at changed
+  have atIndex := congrArg (fun xs => xs[ChallengeNode.entryIndex e.1]?) changed
+  rw [view.val.getElem?_challengeEntries he, List.getElem?_set_self hi] at atIndex
+  exact ne (eq_of_heq (Sigma.mk.inj (Option.some.inj atIndex.symm)).2)
+
+variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)]
 
 variable (ambient) in
 /-- Replace each challenge read with a probe at the node's index. Check the statement
@@ -327,6 +409,43 @@ theorem charge_indexedView_of_success {ω : Type} [AddMonoid ω] (price : ω)
     (readView protocol path) p).trans (charge_readView_of_success price path _ ?_)
   exact ne_of_eq_of_ne (Path.output_pullMapLens (indexedReader ambient stmt)
     (readView protocol path) p) h
+
+omit [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)] in
+/-- Given one view at which every challenge has two possible replies, the
+minimum worst-case number of cell probes is the number of challenges. The
+reader only has to reconstruct views with these messages and this decision log.
+Use `indexedView` with decidable key equality to execute the upper bound. -/
+theorem verifierLog_budget_iff
+    (stmt : StmtIn) {path : Path protocol}
+    (view : TranscriptAt plainRoles protocol path) (decision : QueryLog ambient)
+    (varies : ∀ e ∈ view.val.challengeEntries, Nontrivial (challengeSpec plainRoles protocol e.1))
+    (budget : ℕ) :
+    (∃ code : FreeM (cellInterface World) (Option (TranscriptAt plainRoles protocol path)),
+      (∀ v : TranscriptAt plainRoles protocol path,
+        code.output (Path.ofHandler (fun i : ℕ => (verifierLog stmt v decision)[i]?) code) =
+          some v) ∧
+      ∀ p : Path code, Path.length code p ≤ budget) ↔
+      (challengeNodesOn plainRoles protocol path).card ≤ budget := by
+  constructor
+  · rintro ⟨code, correct, bound⟩
+    let p := Path.ofHandler (fun i : ℕ => (verifierLog stmt view decision)[i]?) code
+    refine le_trans ?_ (bound p)
+    have len := view.val.length_challengeEntries
+    rw [view.property] at len
+    rw [Path.length_eq_length_trace, ← TraceList.length_positions, ← len]
+    refine (List.length_range (n := view.val.challengeEntries.length)).symm.le.trans
+      (List.nodup_range.length_le_of_subset ?_)
+    rw [← view.val.map_entryIndex_challengeEntries]
+    intro i hi
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hi
+    exact mem_positions_verifierLog stmt view decision code correct he (two := varies e he)
+  · intro enough
+    classical
+    refine ⟨indexedView ambient stmt path, fun v => ?_, fun p => ?_⟩
+    · rw [PFunctor.FreeM.output_ofHandler]
+      exact (liftM_indexedView stmt path _).trans (completeIndexed_verifierLog stmt v decision)
+    · rw [Path.length_eq_charge_one]
+      exact (charge_indexedView_le (Nat.zero_le 1) stmt path p).trans (by simpa using enough)
 
 private theorem indexedViewProgram_outputWithin {ω : Type}
     (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop)

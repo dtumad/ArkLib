@@ -217,4 +217,46 @@ example (n : ℕ) :
   · intro j hj
     exact List.getElem?_set_ne (i := i) (j := j) fun eq => miss (eq ▸ hj)
 
+/-! ## Recovery when the reader knows the messages and the decision log -/
+
+-- The one Boolean challenge forces one read, even when the decision log is empty.
+example (budget : ℕ) :
+    (∃ code : FreeM (FiatShamir.cellInterface World)
+        (Option (TranscriptAt plainRoles protocolSpec path)),
+      (∀ v : TranscriptAt plainRoles protocolSpec path,
+        code.output (Path.ofHandler
+          (fun i : ℕ => (FiatShamir.verifierLog () v ([] : QueryLog worldSpec))[i]?) code) =
+          some v) ∧
+      ∀ p : Path code, Path.length code p ≤ budget) ↔ 1 ≤ budget := by
+  let view : TranscriptAt plainRoles protocolSpec path := ⟨⟨true, true, false, ⟨⟩⟩, rfl⟩
+  have varies : ∀ e ∈ view.val.challengeEntries,
+      Nontrivial (challengeSpec plainRoles protocolSpec e.1) := by
+    intro e he
+    change e ∈ [(⟨node true, (true : Bool)⟩ : Sigma (challengeSpec plainRoles protocolSpec))] at he
+    obtain rfl := List.mem_singleton.mp he
+    exact inferInstanceAs (Nontrivial Bool)
+  rw [FiatShamir.verifierLog_budget_iff () view _ varies]
+  have count := view.val.length_challengeEntries
+  rw [view.property] at count
+  rw [← count]
+  rfl
+
+private abbrev unitProtocol : ProtocolSpec := .challenge Unit .done
+private def unitPath : Path unitProtocol := ⟨(), ⟨⟩⟩
+private def unitView : TranscriptAt plainRoles unitProtocol unitPath := ⟨⟨(), ⟨⟩⟩, rfl⟩
+
+-- The Unit challenge still occupies one cell. A pure program works on all these logs.
+example :
+    let code : FreeM (FiatShamir.cellInterface
+        (worldSpec + keyedChallengeSpec Unit unitProtocol))
+        (Option (TranscriptAt plainRoles unitProtocol unitPath)) := pure (some unitView)
+    unitView.val.challengeEntries.length = 1 ∧
+      (∀ (v : TranscriptAt plainRoles unitProtocol unitPath) (log : QueryLog worldSpec),
+        code.output (Path.ofHandler
+          (fun i : ℕ => (FiatShamir.verifierLog () v log)[i]?) code) = some v) ∧
+      ∀ p : Path code, Path.length code p = 0 := by
+  refine ⟨rfl, ?_, fun _ => rfl⟩
+  rintro ⟨⟨⟨⟩, ⟨⟩⟩, _⟩ _
+  rfl
+
 end Interactive.Tests.SRMeasured
