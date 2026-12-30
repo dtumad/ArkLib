@@ -948,6 +948,29 @@ so `Verifier.fiatShamir_knowledgeSoundness_iff_sr` transfers the error bound.
 The reader supplies the field element zero for a missing or non-field cell. It does
 not authenticate the log. List traversal and node decoding are outside the count.
 
+### 8.10 Which reads are necessary?
+
+Fix the native read interface. Give each address any nonnegative additive price,
+and charge zero for local operations. A program implementing guarded interpolation
+on all inputs can meet a budget exactly when a single visit to each address fits
+that budget (`Extraction.readBudget_iff`). Every transcript must admit an output
+witness. Arithmetic has the separate upper bound from section 8.8.
+
+The [sensitivity argument](../../../ArkLib/ProofSystem/Fri/ReadSensitivity.lean)
+forces the guard and all low coefficients on every nonzero output.
+The [parity argument](../../../ArkLib/ProofSystem/Fri/ReadOptimality.lean)
+forces the remaining reads together. It constructs two possible replies per word
+cell and challenge, with the final polynomial fixed at one. An odd number of
+assignments yield a nonzero output. If each such path omitted a varying address,
+choosing one such bit per path and flipping it would pair all those assignments.
+
+For every implementation there is an accepting transcript that forces every read.
+The position at
+which all checks pass can be repeated across the query vector. Acceptance here
+uses the universal output relation. This argument gives no estimate of how likely
+that transcript is. Correctness on all inputs matters. On accepted transcripts
+alone a program could assume the size check passes.
+
 ## 9. Batched FRI
 
 Batched FRI tests `m + 1` words at once. The verifier sends a uniform seed `x : S`, and FRI runs

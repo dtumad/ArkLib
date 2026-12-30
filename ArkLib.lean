@@ -1331,6 +1331,7 @@ public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
 public import ArkLib.ProofSystem.Fri.ExtractionHistory
 public import ArkLib.ProofSystem.Fri.ExtractionReads
+public import ArkLib.ProofSystem.Fri.Fibers
 public import ArkLib.ProofSystem.Fri.FoldLog
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
@@ -1342,6 +1343,8 @@ public import ArkLib.ProofSystem.Fri.Projection
 public import ArkLib.ProofSystem.Fri.Protocol
 public import ArkLib.ProofSystem.Fri.QueryCompleteness
 public import ArkLib.ProofSystem.Fri.QuerySoundness
+public import ArkLib.ProofSystem.Fri.ReadOptimality
+public import ArkLib.ProofSystem.Fri.ReadSensitivity
 public import ArkLib.ProofSystem.Fri.RealizablePaths
 public import ArkLib.ProofSystem.Fri.RoundConsistency
 public import ArkLib.ProofSystem.Fri.Rounds
@@ -1661,6 +1664,7 @@ public import ArkLib.ToMathlib.InformationTheory.Hamming
 public import ArkLib.ToMathlib.LinearAlgebra.FiniteDimensional
 public import ArkLib.ToMathlib.LinearAlgebra.LagrangeLine
 public import ArkLib.ToMathlib.LinearAlgebra.LagrangePartialFraction
+public import ArkLib.ToMathlib.LinearAlgebra.LagrangePowerFiber
 public import ArkLib.ToMathlib.LinearAlgebra.LineInjectivity
 public import ArkLib.ToMathlib.LinearAlgebra.Matrix.Determinant
 public import ArkLib.ToMathlib.LinearAlgebra.Matrix.InvertibleCombination

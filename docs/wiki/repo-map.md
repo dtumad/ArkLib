@@ -376,7 +376,9 @@ home_page/            site assets and assembled website root
   log lookup per challenge, including one for the whole query vector.
   `UniformFiatShamir.lean` instead runs the native program on the compiled proof.
   `FoldLog.lean` identifies the fold challenge cells it needs and proves it can skip
-  the query vector.
+  the query vector. `ReadSensitivity.lean` and `ReadOptimality.lean` prove the exact
+  minimum worst-case price of reading the native inputs. `Fibers.lean` partitions the
+  domain by the first fold.
   `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
   Fiat–Shamir bounds on eight points. Its constant-word test applies
   `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and

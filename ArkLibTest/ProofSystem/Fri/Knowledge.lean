@@ -15,6 +15,7 @@ import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 import ArkLib.ProofSystem.Fri.RealizablePaths
 import Mathlib.Algebra.Field.ZMod
 import ArkLib.ProofSystem.Fri.UniformFiatShamir
+import ArkLib.ProofSystem.Fri.ReadOptimality
 
 /-!
 # Tests for the FRI extractor and FRI knowledge soundness
@@ -1043,5 +1044,86 @@ example : (0 : CPolynomial (ZMod 17)).val.size ≤ 0 ∧
 
 end
 
+/-! ## The exact price of input access on the eight-point example -/
+
+section
+
+open Extraction PFunctor FreeM
+
+/-- One bit for the guard and five per field element, with no arithmetic or address
+charges. This is the price of these reads in a fixed-width coding. -/
+private def bits : Request 3 schedule 1 → ℕ
+  | .guard => 1
+  | _ => 5
+
+-- Eight plus four word cells, two challenges, one coefficient and one guard cost 76 bits.
+-- The implementation must agree on all inputs, including those with an oversized q.
+example (B : ℕ) :
+    (∃ code : FreeM (interface domain schedule scheduleFits 1
+        (l := 8) (fun _ => Unit)).ops (Option (CPolynomial (ZMod 17))),
+      (friStraightLineExtractor domain schedule scheduleFits 1 8
+        (1 / 8) (5 / 16)).UniformlyRealizedBy
+        (interface domain schedule scheduleFits 1 (fun _ => Unit)) code ∧
+      WorstCaseCostBound code (Sum.elim bits (fun _ => 0)) B) ↔ 76 ≤ B := by
+  erw [readBudget_iff domain schedule scheduleFits 1 (l := 8) (WitOut := fun _ => Unit)
+    (fun _ => inferInstance) (1 / 8) (5 / 16) bits B,
+    Request.sum_eq]
+  simp only [bits, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  rfl
+
+-- Even restricting the measured charges to accepting inputs, one actual execution
+-- meets all four read coordinates simultaneously.
+example {code : FreeM (interface domain schedule scheduleFits 1
+      (l := 8) (fun _ => Unit)).ops (Option (CPolynomial (ZMod 17)))}
+    (h : (friStraightLineExtractor domain schedule scheduleFits 1 8
+      (1 / 8) (5 / 16)).UniformlyRealizedBy
+      (interface domain schedule scheduleFits 1 (fun _ => Unit)) code) :
+    ∃ x : RunInput (ZMod 17) 3 1 8 (fun _ => Unit),
+      (oracleVerifier (fri domain schedule scheduleFits 1 8)).validAcceptance x.stmt x.tr Set.univ ∧
+      readBudget 3 schedule 1 ≤
+        ((interface domain schedule scheduleFits 1 (fun _ => Unit)).runWithCost code x).2 :=
+  exists_accepting_readBudget_le domain schedule scheduleFits 1 (fun _ => inferInstance) h
+
+-- Correctness only on accepted transcripts lets a reader skip the guard. This
+-- differs from requiring correctness everywhere and measuring a passing run.
+example {F : Type} [Field F] [DecidableEq F] {n k : ℕ}
+    (ω : SmoothCosetFftDomain n F) (s : Fin (k + 1) → ℕ+)
+    (hs : ∑ j, (s j : ℕ) ≤ n) (d : ℕ+) (l : ℕ) :
+    let A := interface ω s hs d (l := l) (fun _ => Unit)
+    let probe := fun r : Request n s d => if r.kind = .guard then 1 else 0
+    ∃ code : FreeM A.ops (Option (CPolynomial F)),
+      (∀ x : RunInput F n k l (fun _ => Unit),
+        (oracleVerifier (fri ω s hs d l)).validAcceptance x.stmt x.tr Set.univ →
+        A.run code x = A.run (program ω s hs d) x) ∧
+      WorstCaseCostBound (spec := A.ops.B) code (Sum.elim probe (fun _ => 0)) 0 := by
+  intro A probe
+  let point := PointAt.direct ω
+  let R := historyAccess ω s d point
+  let tail := some <$> readTables ω s d point
+  let M := compute ω s hs d
+  refine ⟨R.postprocess M tail, ?_, ?_⟩
+  · rintro x ⟨out, ok, _⟩
+    obtain ⟨same, deg, _⟩ := (decisionOn_eq_some_iff ω s hs d x.stmt x.tr out).mp ok
+    let y := extractionHistory s x.stmt x.tr
+    have guard : R.answer y .guard = true := by
+      change decide (y.1.2.val.size ≤ d.val) = true
+      unfold y
+      rw [same]
+      exact decide_eq_true ((CPolynomial.size_le_iff_natDegree_lt _ d.pos).mpr deg)
+    change (R.withLocal M).run (R.postprocess M tail) y =
+      (R.withLocal M).run (R.postprocess M (readInput ω s d point)) y
+    erw [Extractor.Access.run_postprocess, Extractor.Access.run_postprocess, readInput]
+    erw [Extractor.Access.run_bind, Extractor.Access.run_lift, guard]
+    rfl
+  · intro path
+    obtain ⟨p, h⟩ := R.exists_charge_postprocess_reads M tail probe path
+    have step := charge_readInput_eq ω s d probe point ⟨true, p⟩
+    change 1 + FreeM.Path.charge probe tail p = ∑ r, probe r at step
+    rw [Request.sum_eq] at step
+    simp [probe, Request.kind] at step
+    exact h.trans_le step.le
+
+
+end
 
 end Fri.KnowledgeTest

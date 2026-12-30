@@ -185,7 +185,13 @@ scheme or its compiler theorem has been formalized.
     theorems bound declared operations
     ([D17 §8.9](../../design/interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)).
     They exclude log traversal, the work of answering reads and field bit complexity.
-    Definition 4.2's per-round running-time bound remains open.
+    For the guarded extractor, the
+    [minimum read budget](../../../ArkLib/ProofSystem/Fri/ReadOptimality.lean)
+    assumes a fixed program on all inputs and prices the input reads alone. For
+    every such program, some accepting transcript requires every read
+    ([D17 §8.10](../../design/interaction-rebuild/D17-fri.md#810-which-reads-are-necessary)).
+    This is a property of the chosen interface. Definition 4.2's per-round
+    running-time bound remains open.
 - **Batched FRI round-by-round knowledge soundness is an instance of the same per-radius variant,
   with a noncomputable batching extractor.** `Fri.batchedFri_rbrKnowledgeSoundness`
   inherits the endpoint, per-radius and timing differences listed above for FRI, with one change
