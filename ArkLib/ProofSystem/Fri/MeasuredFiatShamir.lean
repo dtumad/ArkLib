@@ -75,9 +75,9 @@ def friSRProgram {WitOut : Stmt → Path (spec).toPlain → Type} :
     SRExtractor.Program ([]ₒ : OracleSpec PEmpty.{1}) Stmt (spec).toPlain (CPolynomial F)
       WitOut Extraction.Cost :=
   fun stmt _ view =>
-    ((Extraction.interface ω s hs d (l := l) (fun _ => Unit)).measured
-      (Extraction.program ω s hs d (fun _ => Unit))).contramap
-        fun _ => ⟨stmt, (spec).ofPlainTranscript view.val, ()⟩
+    ((Extraction.historyInterface ω s hs d).measured
+      (Extraction.program ω s hs d)).contramap
+        fun _ => extractionHistory s stmt ((spec).ofPlainTranscript view.val)
 
 /-- The same FRI program realizes the completed-view extractor on all views and logs. -/
 theorem friSRExtractor_realizedBy {WitOut : Stmt → Path (spec).toPlain → Type} :
@@ -85,7 +85,7 @@ theorem friSRExtractor_realizedBy {WitOut : Stmt → Path (spec).toPlain → Typ
   intro stmt path view out proverLog verifierLog
   let tr := (spec).ofPlainTranscript view.val
   exact congrArg pure ((friKnowledgeStateFunction_extractAlong ω s hs d (l := l) θ δ stmt tr).trans
-    (Extraction.run_program ω s hs d (l := l) (fun _ => Unit) ⟨stmt, tr, ()⟩).symm)
+    (Extraction.run_history ω s hs d (extractionHistory s stmt tr)).symm)
 
 variable [SampleableType F]
 
@@ -150,8 +150,8 @@ theorem fri_toPlain_srKnowledgeSoundnessWithResources
     cases w
     exact friKnowledgeStateFunction_extractAlong ω s hs d (l := l) θ δ stmt tr
   · intro stmt path view
-    exact ((Extraction.costAtMost_program ω s hs d (l := l) (fun _ => Unit)).measured.contramap
-      (fun _ => ⟨stmt, (spec).ofPlainTranscript view.val, ()⟩)).costWithin _
+    exact ((Extraction.costAtMost_program ω s hs d).measured.contramap
+      (fun _ => extractionHistory s stmt ((spec).ofPlainTranscript view.val))).costWithin _
 
 /-- Fiat–Shamir knowledge soundness of FRI. View reconstruction adds at most `k + 2`
 challenge reads to the fixed extraction program. -/

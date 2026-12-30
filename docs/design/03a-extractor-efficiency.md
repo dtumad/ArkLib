@@ -403,8 +403,8 @@ program computes `extractAlong` (`Fri.run_friMeasuredStages`) and bounds its cos
 `extractCostBound n s d d` (`Fri.programAlong_budget_friMeasuredStages_le`).
 [`Fri/MeasuredKnowledgeSoundness.lean`][fri-measured-ks] proves end-to-end measured knowledge
 soundness of FRI with that program and budget (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`).
-What remains open is to instantiate the measured state-restoration and Fiat–Shamir theorems for
-FRI. The
+The state-restoration and Fiat–Shamir proofs also charge the extractor's input reads
+([D17, section 8.9](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)). The
 [native composition priorities](05-roadmap.md#native-resource-composition) own the remaining
 client and resource-closure obligations.
 

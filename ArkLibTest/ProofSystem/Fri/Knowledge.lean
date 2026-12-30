@@ -13,6 +13,7 @@ import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 import ArkLib.ProofSystem.Fri.DomainBudget
 import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 import Mathlib.Algebra.Field.ZMod
+import ArkLib.ProofSystem.Fri.UniformFiatShamir
 
 /-!
 # Tests for the FRI extractor and FRI knowledge soundness
@@ -467,7 +468,7 @@ private def straightLine (v : ZMod 17 → ZMod 17)
 private def fixedRun (v : ZMod 17 → ZMod 17) (q : CPolynomial (ZMod 17)) :
     Option (CPolynomial (ZMod 17)) × Extraction.Cost :=
   let A := Extraction.interface domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
-  let code := Extraction.program domain schedule scheduleFits 1 (l := 2) (fun _ => Unit)
+  let code := Extraction.program domain schedule scheduleFits 1
   let x := Extractor.OracleInput.mk (protocol := friProtocolSpec (ZMod 17) 3 1 2)
     (WitOut := fun _ => Unit) (friInput v) (friTranscript (finalWords 1) q ![0, 5]) ()
   A.runWithCost code x
@@ -490,6 +491,41 @@ private def readCounts (cost : Extraction.Cost) : List ℕ :=
 #eval
   let (p, cost) := fixedRun (word₀ 0) CPolynomial.X
   (p == some 0, readCounts cost, costKinds.all fun j => cost (.inr j) = 0)
+
+/-! ### The fixed extractor on the compiled verifier log -/
+
+open PFunctor FreeM OracleSpec in
+private def logReport (q : CPolynomial (ZMod 17)) (cells : ℕ) :
+    List (ZMod 17) × Bool × List ℕ × Bool :=
+  let p := friProtocolSpec (ZMod 17) 3 1 2
+  let t := p.toPlainTranscript (friTranscript (finalWords 1) q ![0, 5])
+  let view : TranscriptAt plainRoles p.toPlain t.path := ⟨t, rfl⟩
+  let stmt := friInput (word₀ 0)
+  let log := (FiatShamir.verifierLog stmt view ([] : QueryLog ([]ₒ : OracleSpec PEmpty.{1}))).take
+    cells
+  let A := FoldLog.interface domain schedule scheduleFits 1 2 (WitOut := fun _ => Unit)
+  let code := Extraction.program domain schedule scheduleFits 1
+  let (result, cost) := A.runWithCost code ⟨stmt, ⟨t.path, ()⟩, (), [], log⟩
+  let (native, charges) := fixedRun (word₀ 0) q
+  ([FoldLog.challenge log 0, FoldLog.challenge log 1], result == native,
+    readCounts cost, costKinds.all fun j => cost (.inr j) = charges (.inr j))
+
+-- The first two log cells suffice. The query vector in the third cell is unused.
+/-- info: [([5, 7], true, [1, 1, 2, 12], true), ([5, 7], true, [1, 1, 2, 12], true)] -/
+#guard_msgs in
+#eval [3, 2].map (logReport finalStmt.2)
+
+-- The guard alone determines the result even when there are no cells to probe.
+/-- info: ([0, 0], true, [1, 0, 0, 0], true) -/
+#guard_msgs in
+#eval logReport CPolynomial.X 0
+
+-- A missing second challenge changes extraction of the cubic.
+/-- info: ([5, 0], false) -/
+#guard_msgs in
+#eval
+  let r := logReport finalStmt.2 1
+  (r.1, r.2.1)
 
 /-! ### Counting all input reads and arithmetic operations -/
 
@@ -723,7 +759,7 @@ example : ∃ ε < (7 / 10 : ℝ≥0∞),
       {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ unitDecoder
       (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)) ε
       (Extraction.interface domain schedule scheduleFits 1 (fun _ => Unit))
-      (Extraction.program domain schedule scheduleFits 1 (fun _ => Unit))
+      (Extraction.program domain schedule scheduleFits 1)
       (Extraction.budget 3 schedule 1) :=
   ⟨_, error_lt, fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule
     scheduleFits 1 8 (1 / 8) (5 / 16) Set.univ unitDecoder⟩
@@ -825,6 +861,21 @@ example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonem
         (fun _ _ => 3 • Extraction.readCost .challenge + Extraction.budget 3 schedule 1) :=
   ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithResources domain schedule
     scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder (fun _ => trivial)⟩
+
+-- No extra view-recovery budget is needed for the fixed program.
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithUniformResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ compiledDecoder
+        (FoldLog.extractor domain schedule scheduleFits 1 16) ε
+        (FoldLog.interface domain schedule scheduleFits 1 16)
+        (Extraction.program domain schedule scheduleFits 1)
+        (Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources domain
+    schedule scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder
+    (fun _ => trivial)⟩
 
 /-! ### A proof that works for every challenge vector -/
 

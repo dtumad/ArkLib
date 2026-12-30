@@ -28,6 +28,9 @@ The whole protocol is one `protocol` block that calls its rounds. The files are 
   extractor of that state function, its program and its budget (section 8.7).
 - `ExtractionHistory.lean`, `ExtractionReads.lean` and `UniformKnowledgeSoundness.lean`
   give one program for that extractor and bound its input reads and arithmetic (section 8.8).
+- `DomainBudget.lean` bounds the total count in terms of the domain size (section 8.8).
+- `MeasuredFiatShamir.lean`, `FoldLog.lean` and `UniformFiatShamir.lean` cover state restoration
+  and extraction from the Fiat–Shamir verifier log (section 8.9).
 - `Batched/Protocol.lean`, `Batched/Completeness.lean`, `Batched/Soundness.lean` and
   `Batched/Knowledge.lean`: batched FRI, one block that runs the batching round and then `fri`,
   with its completeness, soundness and round-by-round knowledge soundness (section 9).
@@ -729,13 +732,8 @@ and `OracleVerifier.appendKnowledgeStateFunction`, each with a local boundedness
 
 ### 8.6 What is not proved
 
-- **Knowledge soundness and its transforms.** The interaction layer derives state-restoration and
-  Fiat–Shamir knowledge soundness from round-by-round knowledge soundness of a plain verifier
-  (`Verifier.srKnowledgeSoundness_of_rbrKnowledgeSoundness`,
-  `Verifier.fiatShamir_knowledgeSoundness_of_rbrKnowledgeSoundness`). Both take the sampler
-  `challengeQueryImpl` of the plain protocol. `fri_rbrKnowledgeSoundness` is stated for the oracle
-  verifier with the sampler `uniformDraw` of the oracle protocol. No lemma relates the two
-  samplers for `toPlain`, and no corollary is stated (intended, not existing).
+- **Running time.** The operation counts in sections 8.7–8.9 leave the per-round time
+  bound of BCFW25 Definition 4.2 open.
 - **Extraction cost.** The extractor runs at most `2 ^ n` position checks, each of `k + 1` fold
   checks, and one interpolation on at most `D` nodes. The scan holds at most `D` positions at a
   time (`takeFilterFin`). `ExtractionCost.lean` gives the extractor, scan and interpolation
@@ -777,10 +775,6 @@ and `OracleVerifier.appendKnowledgeStateFunction`, each with a local boundedness
     (`Fri/Spec/Extraction/*Cost.lean`) are for the legacy program.
   - *The measured state function.* Section 8.7 gives `extractBudgetedProgram` as the program of
     the query round's leaf stage, behind a guard on the size of `q`.
-- **State-restoration knowledge with a measured extractor.** The straight-line form is proved
-  (`fri_nonAdaptiveKnowledgeSoundnessWithResources`, section 8.7). A state-restoration knowledge
-  theorem for `fri` whose extractor is the composed program of section 8.7, with its budget, is
-  intended, not existing. The Choreo state-restoration theorem (#1765) has no measured form yet.
 - **Batched FRI.** Knowledge soundness of `batchedFri` is proved (section 9.4). Its extractor
   decodes the input words with `Classical.epsilon` and is not computable. A computable decoder for
   joint proximity is intended, not existing.
@@ -900,6 +894,40 @@ polynomial costs one guard read. The [compiled checks](../../../scripts/FriExtra
 use a two-point domain. The identity word, challenge zero and final polynomial zero
 give `X`. Changing either word cell, the challenge or the constant coefficient in
 isolation gives zero.
+
+Let `N = 2 ^ n`. If the interpolation cap `D = 2 ^ (∑ i, s i) * d` satisfies `D ≤ N`,
+[`Extraction.total_budget_le`](../../../ArkLib/ProofSystem/Fri/DomainBudget.lean) bounds
+the sum of all thirteen counts by `24 * N ^ 3 + 115 * N ^ 2 + 174 * N + 2`.
+For fold arities `2 ^ (s i) ≤ M`, `Extraction.total_budget_le_of_arity_le` gives
+`(24 * M + 115) * N ^ 2 + 174 * N + 2`. These bounds use the domain cardinality.
+`Extraction.familyPolyCost_program` packages the cubic for families of native programs.
+
+### 8.9 Extraction from verifier logs
+
+[`MeasuredFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean)
+proves `fri_toPlain_srKnowledgeSoundnessWithResources`. Its extractor runs the program
+of section 8.8 on a completed view of the plain verifier. For an adaptive prover
+making at most `Q` counted queries, `friSRError` adds `Q` times the largest round error
+to the closed-form error of section 8.7. Every keyed challenge query must count.
+
+Two Fiat–Shamir extractors satisfy that bound in the random oracle model. The failure
+event requires a valid decoded output witness and no valid extracted input witness.
+The extractor in `fri_toPlain_fiatShamir_knowledgeSoundnessWithResources` reconstructs
+the view with up to `k + 2` extra keyed lookups, counting the query vector as one reply.
+[`UniformFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/UniformFiatShamir.lean)
+proves `fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources` with the native
+program and its budget. The statement supplies the first word. The proof path supplies
+the other words and the final polynomial. After a successful guard, the extractor reads
+one field from each of the first `k + 1` verifier log cells. It skips the final vector
+of query positions (`FoldLog.history_eq_of_take_eq`).
+
+[`FoldLog.history_verifierLog`](../../../ArkLib/ProofSystem/Fri/FoldLog.lean) recovers the
+native history on every compiler log, including those of rejected transcripts.
+`FoldLog.extractor_toSR` identifies the translated extractor with `friSRExtractor`,
+so `Verifier.fiatShamir_knowledgeSoundness_iff_sr` transfers the error bound.
+`FoldLog.runWithCost_program` gives the result and exact charges even on arbitrary logs.
+The reader supplies the field element zero for a missing or non-field cell. It does
+not authenticate the log. List traversal and node decoding are outside the count.
 
 ## 9. Batched FRI
 

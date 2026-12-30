@@ -42,7 +42,7 @@ measured form implies its probability-only form by projection.
 | Composition of state functions | `Security/Composition/MeasuredStages`, `Choreo/MeasuredKnowledge` | Yes: append, change of input statement, `bindPath`, `bind`, `repeatUp`, bad events |
 | State-restoration knowledge | `Security/StateRestoration/Notions` | No before this PR. Now `srKnowledgeSoundnessWithResources` (section 4) |
 | Fiat–Shamir knowledge (NARG) | `NonInteractive/Security`, `FiatShamir/KnowledgeSoundness` | No before this PR. Now `NARG.Verifier.knowledgeSoundnessWithResources` and the Fiat–Shamir corollary (section 4) |
-| Choreo state-restoration knowledge | `Choreo/FiatShamir` | No. Follow-up 4 |
+| Choreo state-restoration knowledge | `Choreo/MeasuredFiatShamir` | Yes (item 4 below) |
 | Insertion, salting and grinding (#1807) | `Security/{RoundByRound,StateRestoration}/{Insert,Salt,Grind}`, `FiatShamir/{Salt,Grind}` | No. They name their extractor, but carry no program. Section 7 |
 | Zero-knowledge simulators | `Security/ZeroKnowledge` | No: the simulator type places no running-time bound |
 | Adversary classes | `Security/Model` (`AdversaryModel`), `Security/StateRestoration` (`srModel`) | Query budgets only. No time or space bound on any adversary |
@@ -262,7 +262,7 @@ form of 13.2.3.
 | Provers | deterministic, `t`-move | every prover within the query budget, including randomized ones |
 | Extractor input | instance, messages, salts, challenges, move-response trace | statement, path, completed view, output witness, both public logs |
 | Extractor kind | probabilistic | deterministic and query-free, when realized (section 4) |
-| Oracles (23.2.1) | IOP strings in the game | oracle verifiers through `OracleVerifier.toPlain`; no measured form yet (follow-up 4) |
+| Oracles (23.2.1) | IOP strings in the game | `OracleVerifier.toPlain` (item 4 below) |
 
 The two notions have different interfaces, and neither implies the other in general. ArkLib
 quantifies over every prover within the query budget and gives the extractor the converted
@@ -282,11 +282,11 @@ These go on issue #1769.
    `NARG.Verifier.knowledgeSoundnessWithResources.charge_le` bounds the program's cost by
    `budget Q stmt` on those logs.
 2. **Measured transfers for #1807.** Once #1807 merges, add the measured forms of section 7.
-3. **Measured FRI.** Apply the theorems of section 4 to `Fri.friMeasuredKnowledgeStateFunction`
-   for state-restoration and Fiat–Shamir knowledge of FRI.
-4. **Oracle and Choreo state restoration.** A measured form of
-   `Choreo.srKnowledgeSoundness_of_rbrKnowledgeSoundness`, which needs a named plain image of the
-   oracle state function (see the [roadmap](../05-roadmap.md#native-resource-composition)).
+3. **Measured FRI** (done). [D17, section 8.9](D17-fri.md#89-extraction-from-verifier-logs)
+   describes the state-restoration bound and the two Fiat–Shamir extractors.
+4. **Oracle and Choreo state restoration** (done).
+   `Choreo.toPlain_srKnowledgeSoundnessWithResources` bounds the program of the named
+   extractor `KnowledgeStateFunction.plainSRExtractor`.
 5. **Probabilistic extractors.** A realization notion for extractors that draw coins or query
    oracles, with programs whose operations include those draws.
 6. **Log-length charges.** A variant whose size measure also counts the verifier's log, so that a

@@ -49,12 +49,11 @@ Two forms of one implication derive plain (not round-by-round) knowledge soundne
 round-by-round theorems. A test applies `Choreo.nonAdaptiveKnowledgeSoundness_of_rbrKnowledgeSoundness`
 to two rounds of Sum-check. `Spartan.spartan_nonAdaptiveKnowledgeSoundness` applies
 `OracleVerifier.nonAdaptiveKnowledgeSoundnessWith_of_rbrKnowledgeSoundnessUsing`, the form with a
-named extractor, to the whole protocol. What remains open: no protocol under `ArkLib/ProofSystem/`
-instantiates the state-restoration certificates, and no protocol other than FRI
-(`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`) proves measured straight-line knowledge
-soundness. There is no interaction-layer rewinding extractor. The state-restoration and
-Fiat–Shamir knowledge theorems have measured forms ([below](#interaction-layer-security)), which no
-protocol instantiates yet. The interaction-layer state-restoration game adds no salt of its own,
+named extractor, to the whole protocol. FRI also has measured state-restoration and
+Fiat–Shamir knowledge soundness
+([D17, section 8.9](interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)).
+There is no interaction-layer rewinding extractor.
+The interaction-layer state-restoration game adds no salt of its own,
 and the former game with a separate prover-chosen salt field per round has no dedicated theorem
 now (see
 [below](#interaction-layer-security)).
@@ -228,8 +227,10 @@ its error (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). The error is a
 one program across all inputs. It charges a guard, final coefficients, challenges and fewer
 than twice the initial domain size in word reads, in addition to the arithmetic budget
 ([D17, section 8.8](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)).
-A state-restoration knowledge theorem for `fri` with this extractor and budget remains open.
-The Choreo state-restoration theorem (#1765) has no measured form yet.
+The same budget applies to state restoration
+(`Fri.fri_toPlain_srKnowledgeSoundnessWithResources`) and to the extractor that reads
+fold challenges directly from the compiled verifier log
+(`Fri.fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources`).
 
 Batched FRI on the interaction layer is in `ArkLib/ProofSystem/Fri/Batched/`
 ([D17, section 9](interaction-rebuild/D17-fri.md#9-batched-fri), #1737). The block `batchedFri`
@@ -520,13 +521,7 @@ through state restoration (`Verifier.fiatShamir_knowledgeSoundness_of_rbrKnowled
 `ArkLib/Interactive/FiatShamir/KnowledgeSoundness.lean`). Record
 [D12](interaction-rebuild/D12-resources-and-rewinding.md#5-rewinding-design-note) proposes the
 rewinding design. The former state-restoration game with a separate prover-chosen salt field per
-round has no dedicated theorem now. The measured state-restoration form
-(`Verifier.srKnowledgeSoundnessWithResources`) has no protocol instance yet. No protocol under
-`ArkLib/ProofSystem/` instantiates the state-restoration certificates yet, and FRI
-(`Fri.friMeasuredKnowledgeStateFunction`) is the only protocol with measured extraction
-stages; the other clients are the acceptance examples. FRI has an end-to-end measured
-straight-line theorem (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). The Choreo
-state-restoration theorem has no measured form yet. Probability bounds use small moves
+round has no dedicated theorem now. Probability bounds use small moves
 only, an upstream limit of VCVio's `ProbComp` that the module docstring of
 `Security/RoundByRound/Prefix.lean` records. The [design roadmap](05-roadmap.md) lists this work.
 
