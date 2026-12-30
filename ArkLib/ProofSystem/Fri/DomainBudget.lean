@@ -250,13 +250,15 @@ theorem familyPolyCost_program {ι : Type*} {F : ι → Type}
     MeasuredProgram.FamilyPolyCost
       (fun i : ι =>
         ((interface (ω i) (s i) (hs i) (d i) (WitOut i)).measured
-          (program (ω i) (s i) (hs i) (d i) (WitOut i))).mapCost CountCost.total)
+          (program (ω i) (s i) (hs i) (d i))).mapCost CountCost.total)
       (fun i _ => 2 ^ n i) := by
   intro hs
   let z : Polynomial ℕ := Polynomial.X
   refine ⟨24 * z ^ 3 + 115 * z ^ 2 + 174 * z + 2, fun i input p => ?_⟩
-  have h := Extractor.Access.CostAtMost.measured
-    (costAtMost_program (ω i) (s i) (hs i) (d i) (WitOut i))
+  have bound : (interface (ω i) (s i) (hs i) (d i) (WitOut i)).CostAtMost
+      (program (ω i) (s i) (hs i) (d i)) (budget (n i) (s i) (d i)) :=
+    costAtMost_program (ω i) (s i) (hs i) (d i)
+  have h := bound.measured
   have ht := (h.costWithin (fun _ => 2 ^ n i)).mapCost CountCost.total
     (fun _ _ hab => CountCost.total_le_total hab)
   refine (ht input p).trans ((total_budget_le (s i) (d i) (hdom i)).trans_eq ?_)
@@ -287,12 +289,12 @@ domain size for any fixed arity bound. Each additional run can reuse the same pr
 theorem length_prepareProgram_add_length_program_le {M : ℕ}
     (hdom : 2 ^ (∑ i, (s i).val) * d.val ≤ 2 ^ n) (hM : ∀ i, 2 ^ (s i).val ≤ M)
     (points : PointAt ω) (p : Path (prepareProgram ω s hs d WitOut))
-    (q : Path (withPoints ω s hs d WitOut points)) :
+    (q : Path (withPoints ω s hs d points)) :
     Path.length (prepareProgram ω s hs d WitOut) p +
-        Path.length (withPoints ω s hs d WitOut points) q ≤
+        Path.length (withPoints ω s hs d points) q ≤
       (24 * M + 115) * (2 ^ n) ^ 2 + 180 * 2 ^ n := by
   obtain rfl := PointAt.eq_direct ω points
-  have h := length_program_le ω s hs d WitOut q
+  have h := length_program_le ω s hs d q
   rw [← total_budget] at h
   unfold program at h
   have := h.trans (total_budget_le_of_arity_le s d hdom hM)

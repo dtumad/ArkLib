@@ -6,6 +6,7 @@ Authors: Alexander Hicks
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.UniformFiatShamir
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
 import Mathlib.Algebra.Field.ZMod
@@ -291,7 +292,7 @@ private def uniformRun (w : F → F) (a : F) (q : CPolynomial F) :
     Option (CPolynomial F) × Fri.Extraction.Cost :=
   let hs : ∑ i, (schedule i : ℕ) ≤ 1 := by simp [schedule]
   let A := Fri.Extraction.interface domain2 schedule hs 1 (l := 1) (fun _ => Unit)
-  let code := Fri.Extraction.program domain2 schedule hs 1 (l := 1) (fun _ => Unit)
+  let code := Fri.Extraction.program domain2 schedule hs 1
   A.runWithCost code
     ⟨(Fin.elim0, fun _ => w), ⟨a, ⟨q, ⟨fun _ => 0, ⟨⟩⟩⟩⟩, ()⟩
 
@@ -338,14 +339,23 @@ def preparedChecks : IO Unit := do
       good.2 (.inl .word) == 12 && bad.2 (.inl .word) == 12 &&
       large.2 (.inl .word) == 0 && large.2 (.inl .guard) == 1
   let A := Fri.Extraction.interface domain8 s hs 1 (l := 1) (fun _ => Unit)
-  let code := Fri.Extraction.program domain8 s hs 1 (l := 1) (fun _ => Unit)
-  check "direct and prepared runs agree on all thirteen charges" fun _ =>
+  let code := Fri.Extraction.program domain8 s hs 1
+  let compiled := Fri.FoldLog.interface domain8 s hs 1 1 (WitOut := fun _ => Unit)
+  check "native, prepared and log inputs agree on the result and thirteen charges" fun _ =>
     [(q, good), (0, bad), (CPolynomial.X, large)].all fun (q, ready) =>
-      let direct := A.runWithCost code (input q)
-      direct.1 == ready.1 &&
-        [.guard, .coefficient, .challenge, .word].all
-          (fun i => direct.2 (.inl i) == ready.2 (.inl i)) &&
-        arithmeticKinds.all (fun i => direct.2 (.inr i) == ready.2 (.inr i))
+      let x := input q
+      let p := Fri.friProtocolSpec F 3 1 1
+      let t := p.toPlainTranscript x.tr
+      let view : Interactive.TranscriptAt Interactive.plainRoles p.toPlain t.path := ⟨t, rfl⟩
+      let log := Interactive.FiatShamir.verifierLog x.stmt view
+        ([] : QueryLog ([]ₒ : OracleSpec PEmpty.{1}))
+      let fromLog := fun n =>
+        compiled.runWithCost code ⟨x.stmt, ⟨t.path, ()⟩, (), [], log.take n⟩
+      [A.runWithCost code x, fromLog 3, fromLog 2].all fun direct =>
+        direct.1 == ready.1 &&
+          [.guard, .coefficient, .challenge, .word].all
+            (fun i => direct.2 (.inl i) == ready.2 (.inl i)) &&
+          arithmeticKinds.all (fun i => direct.2 (.inr i) == ready.2 (.inr i))
   let (point, c) := profileArithmetic (Fri.PointAt.prepare domain1)
   check "the singleton domain has one row and no squaring" fun _ =>
     (point 0 0).val == domain1 0 && arithmeticCounts c == [0, 0, 0, 0, 0, 0, 0, 0, 1]

@@ -180,12 +180,12 @@ scheme or its compiler theorem has been formalized.
     guard on the size of the final polynomial that does not change the knowledge relation, with
     the stage programs `Fri.friMeasuredStages`. The other stages are free, and along every
     transcript the composed extraction program costs at most `extractCostBound n s d d`.
-    Definition 4.2 bounds the extractor's running time at each round. The count covers declared
-    arithmetic instructions only. `Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources` states
-    straight-line knowledge soundness of FRI with this extractor and budget, and no theorem states
-    round-by-round knowledge soundness with this time bound. A state-restoration knowledge theorem
-    for FRI with this extractor is intended, not existing. The Choreo state-restoration theorem has
-    no measured form yet.
+    `Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources` uses that arithmetic budget.
+    The fixed program also charges input reads. Its state-restoration and Fiat–Shamir
+    theorems bound declared operations
+    ([D17 §8.9](../../design/interaction-rebuild/D17-fri.md#89-extraction-from-verifier-logs)).
+    They exclude log traversal, the work of answering reads and field bit complexity.
+    Definition 4.2's per-round running-time bound remains open.
 - **Batched FRI round-by-round knowledge soundness is an instance of the same per-radius variant,
   with a noncomputable batching extractor.** `Fri.batchedFri_rbrKnowledgeSoundness`
   inherits the endpoint, per-radius and timing differences listed above for FRI, with one change

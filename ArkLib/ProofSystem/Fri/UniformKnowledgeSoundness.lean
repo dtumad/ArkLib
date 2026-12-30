@@ -125,20 +125,27 @@ def interface : Extractor.Access
     (RunInput F n k l WitOut) Kind :=
   (access ω s d WitOut).withLocal (compute ω s hs d)
 
-/-- Fix the executable code using a prepared public point table. -/
-def withPoints (p : PointAt ω) : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F)) :=
-  (access ω s d WitOut).postprocess (compute ω s hs d) (readInput ω s d p)
+/-- The read and arithmetic operations on a history. The program depends only on
+the domain, the fold schedule and the degree cap. -/
+def historyInterface : Extractor.Access
+    (FinalStatement F k × (Fin (k + 1) → F → F)) Kind :=
+  (historyAccess ω s d (PointAt.direct ω)).withLocal (compute ω s hs d)
 
-/-- A single program at fixed FRI parameters. Its only input information comes from reads. -/
-def program : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F)) :=
-  withPoints ω s hs d WitOut (PointAt.direct ω)
+/-- Fix the executable code using a prepared public point table. -/
+def withPoints (p : PointAt ω) :
+    FreeM (historyInterface ω s hs d).ops (Option (CPolynomial F)) :=
+  (historyAccess ω s d p).postprocess (compute ω s hs d) (readInput ω s d p)
+
+/-- One program for native, state-restoration and compiled FRI at every query count. -/
+def program : FreeM (historyInterface ω s hs d).ops (Option (CPolynomial F)) :=
+  withPoints ω s hs d (PointAt.direct ω)
 
 /-- Share the point table between the handler and the arithmetic computation. Preparing
 the history once avoids traversing the transcript for each input request. -/
 def runWithPoints (p : PointAt ω) : RunInput F n k l WitOut → Option (CPolynomial F) × Cost :=
   let A := historyAccess ω s d p
   let M := compute ω s hs d
-  let run := (A.withLocal M).runWithCost (withPoints ω s hs d WitOut p)
+  let run := (A.withLocal M).runWithCost (withPoints ω s hs d p)
   fun x => run (extractionHistory s x.stmt x.tr)
 
 /-- Prepare the code and its read handler together. Apply the resulting function to
@@ -151,7 +158,7 @@ def prepareProgram : OracleComp (ArithmeticSpec F)
 extractor. Setup costs depend only on the initial domain size. -/
 theorem profile_prepareProgram :
     profileArithmetic (prepareProgram ω s hs d WitOut) =
-      ((interface ω s hs d WitOut).runWithCost (program ω s hs d WitOut),
+      ((interface ω s hs d WitOut).runWithCost (program ω s hs d),
         PointAt.preparationCost n) := by
   simp only [prepareProgram, profileArithmetic_map, PointAt.profile_prepare]
   rw [PointAt.eq_direct ω (profileArithmetic (PointAt.prepare ω)).1]
@@ -166,47 +173,67 @@ variable (n) in
 def budget : Cost :=
   readBudget n s d + arithmeticCounts (extractCostBound n s d d)
 
-/-- The fixed program returns the same guarded extraction as the existing state function. -/
-theorem run_program (x : RunInput F n k l WitOut) :
-    (interface ω s hs d WitOut).run (program ω s hs d WitOut) x =
-      some (guardedExtract ω s hs d (extractionHistory s x.stmt x.tr)) := by
-  unfold program withPoints interface
-  erw [Extractor.Access.run_postprocess, run_compute,
-    (extract_readInput ω s d WitOut (PointAt.direct ω) hs x).1]
-
 theorem costAtMost_program :
-    (interface ω s hs d WitOut).CostAtMost (program ω s hs d WitOut) (budget n s d) :=
-  (access ω s d WitOut).costAtMost_postprocess _
-    (costAtMost_readInput ω s d WitOut (PointAt.direct ω))
+    (historyInterface ω s hs d).CostAtMost (program ω s hs d) (budget n s d) :=
+  (historyAccess ω s d (PointAt.direct ω)).costAtMost_postprocess _
+    (costAtMost_readInput ω s d (PointAt.direct ω))
     (costAtMost_compute ω s hs d)
+
+/-- Reading a history and computing on the retained values has the same cost for
+every source of that history. -/
+theorem runWithCost_history (y : FinalStatement F k × (Fin (k + 1) → F → F)) :
+    (historyInterface ω s hs d).runWithCost
+      (program ω s hs d) y =
+      (some (guardedExtract ω s hs d y),
+       if y.1.2.val.size ≤ d.val then
+         readBudget n s d + arithmeticCounts (profileArithmetic
+           (extractProgram ω s hs d y.2 y.1.1 y.1.2)).2
+       else readCost .guard) := by
+  apply Prod.ext
+  · rw [Extractor.Access.runWithCost_eq]
+    unfold program withPoints historyInterface
+    erw [Extractor.Access.run_postprocess, run_compute,
+      (extract_readInput ω s d (PointAt.direct ω) hs y).1]
+  unfold program withPoints historyInterface
+  erw [Extractor.Access.runWithCost_postprocess, charge_compute,
+    (extract_readInput ω s d (PointAt.direct ω) hs y).2, Extractor.Access.runWithCost_eq]
+  dsimp only
+  erw [charge_readInput ω s d (PointAt.direct ω)]
+  change (if decide (y.1.2.val.size ≤ d.val) then readBudget n s d else readCost .guard) + _ = _
+  simp only [decide_eq_true_eq]
+  split <;> simp
+
+/-- The fixed program returns guarded extraction from a history. -/
+theorem run_history (y : FinalStatement F k × (Fin (k + 1) → F → F)) :
+    (historyInterface ω s hs d).run (program ω s hs d) y =
+      some (guardedExtract ω s hs d y) := by
+  have h := runWithCost_history ω s hs d y
+  rw [Extractor.Access.runWithCost_eq] at h
+  exact congrArg Prod.fst h
+
+/-- Native extraction supplies the history of the statement and transcript. -/
+theorem run_program (x : RunInput F n k l WitOut) :
+    (interface ω s hs d WitOut).run (program ω s hs d) x =
+      some (guardedExtract ω s hs d (extractionHistory s x.stmt x.tr)) :=
+  run_history ω s hs d (extractionHistory s x.stmt x.tr)
 
 /-- The exact result and charges of the fixed extractor. For a polynomial within the cap,
 the read vector adds to the original arithmetic profile, including any early exits in the
 fold checks. For an oversized polynomial the guard is the only operation. -/
 theorem runWithCost_program (x : RunInput F n k l WitOut) :
     let y := extractionHistory s x.stmt x.tr
-    (interface ω s hs d WitOut).runWithCost (program ω s hs d WitOut) x =
+    (interface ω s hs d WitOut).runWithCost (program ω s hs d) x =
       (some (guardedExtract ω s hs d y),
        if y.1.2.val.size ≤ d.val then
          readBudget n s d + arithmeticCounts (profileArithmetic
            (extractProgram ω s hs d y.2 y.1.1 y.1.2)).2
-       else readCost .guard) := by
-  intro y
-  apply Prod.ext
-  · rw [Extractor.Access.runWithCost_eq, run_program]
-  unfold interface program withPoints
-  erw [Extractor.Access.runWithCost_postprocess, charge_compute,
-    (extract_readInput ω s d WitOut (PointAt.direct ω) hs x).2, Extractor.Access.runWithCost_eq]
-  dsimp only
-  erw [charge_readInput ω s d WitOut (PointAt.direct ω)]
-  change (if decide (y.1.2.val.size ≤ d.val) then readBudget n s d else readCost .guard) + _ = _
-  simp only [decide_eq_true_eq, y]
-  split <;> simp
+       else readCost .guard) :=
+  runWithCost_history ω s hs d (extractionHistory s x.stmt x.tr)
 
 /-- When the transmitted polynomial fits the cap, the program copies each table in full.
 Otherwise it pays for the guard alone. The local arithmetic adds no input reads. -/
 theorem runWithCost_reads (x : RunInput F n k l WitOut) (r : ReadKind) :
-    ((interface ω s hs d WitOut).runWithCost (program ω s hs d WitOut) x).2 (.inl r) =
+    ((interface ω s hs d WitOut).runWithCost (program ω s hs d) x).2 (.inl r) =
       if (extractionHistory s x.stmt x.tr).1.2.val.size ≤ d.val then readBudget n s d (.inl r)
       else readCost .guard (.inl r) := by
   rw [runWithCost_program]
@@ -229,10 +256,10 @@ theorem total_budget :
     smul_eq_mul, mul_one, add_assoc]
 
 /-- Each operation contributes exactly one unit to the sum of the thirteen counters. -/
-theorem total_charge (p : Path (program ω s hs d WitOut)) :
-    CountCost.total (Path.charge (interface ω s hs d WitOut).cost _ p) =
-      Path.length (program ω s hs d WitOut) p := by
-  have priced : CountCost.total ∘ (interface ω s hs d WitOut).cost = (fun _ => 1) := by
+theorem total_charge (p : Path (program ω s hs d)) :
+    CountCost.total (Path.charge (historyInterface ω s hs d).cost _ p) =
+      Path.length (program ω s hs d) p := by
+  have priced : CountCost.total ∘ (historyInterface ω s hs d).cost = (fun _ => 1) := by
     funext op
     rcases op with r | ⟨_, op⟩
     · exact total_readCost r.kind
@@ -243,11 +270,11 @@ theorem total_charge (p : Path (program ω s hs d WitOut)) :
 
 /-- The sum of the read and arithmetic budgets bounds the number of operations on
 every completed path, even for inconsistent replies. -/
-theorem length_program_le (p : Path (program ω s hs d WitOut)) :
-    Path.length (program ω s hs d WitOut) p ≤
+theorem length_program_le (p : Path (program ω s hs d)) :
+    Path.length (program ω s hs d) p ≤
       1 + d.val + (k + 1) + wordReads n s + ∑ i, extractCostBound n s d d i := by
   rw [← total_budget, ← total_charge]
-  exact CountCost.total_le_total (costAtMost_program ω s hs d WitOut p)
+  exact CountCost.total_le_total (costAtMost_program ω s hs d p)
 
 end Extraction
 
@@ -255,7 +282,7 @@ end Extraction
 transcript and output witness. -/
 theorem friStraightLineExtractor_uniformlyRealizedBy (θ δ : ℝ) :
     (friStraightLineExtractor ω s hs d l θ δ (WitOut := WitOut)).UniformlyRealizedBy
-      (Extraction.interface ω s hs d WitOut) (Extraction.program ω s hs d WitOut) := by
+      (Extraction.interface ω s hs d WitOut) (Extraction.program ω s hs d) := by
   intro stmt tr out
   rw [friStraightLineExtractor_run, Extraction.run_program]
 
@@ -275,10 +302,10 @@ theorem fri_nonAdaptiveKnowledgeSoundnessWithUniformResources [SampleableType F]
       {z | proximityRelation ω s d δ z.1 z.2} outputRelation D
       (friStraightLineExtractor ω s hs d l θ δ)
       (∑ j, (foldingError (ω := ω) s d θ j : ℝ≥0∞) + ENNReal.ofReal (1 - min θ δ) ^ l)
-      (Extraction.interface ω s hs d WitOut) (Extraction.program ω s hs d WitOut)
+      (Extraction.interface ω s hs d WitOut) (Extraction.program ω s hs d)
       (Extraction.budget n s d) :=
   ⟨(fri_nonAdaptiveKnowledgeSoundnessWithResources_le ω s hs d l θ δ outputRelation D).1,
     friStraightLineExtractor_uniformlyRealizedBy ω s hs d WitOut θ δ,
-    Extraction.costAtMost_program ω s hs d WitOut⟩
+    Extraction.costAtMost_program ω s hs d⟩
 
 end Fri

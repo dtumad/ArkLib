@@ -61,6 +61,8 @@ home_page/            site assets and assembled website root
   `Security/ExtractorAccess.lean` charges a fixed program for requests about its inputs.
   `Security/UniformKnowledgeSoundness.lean` uses this program for both plain and oracle
   extractors and proves when the resulting contract implies the measured one.
+  `NonInteractive/UniformSecurity.lean` passes the proof and both query logs through the
+  handler in the corresponding non-interactive argument.
   `StateRestoration/` holds the state-restoration game on protocol specs (`Game.lean`, whose
   docstring is the folder overview), its soundness and knowledge-soundness notions
   (`Notions.lean`) and the theorems that round-by-round soundness and knowledge soundness imply
@@ -369,6 +371,9 @@ home_page/            site assets and assembled website root
   `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
   game. In the random oracle model, Fiat–Shamir reconstructs the view with one verifier
   log lookup per challenge, including one for the whole query vector.
+  `UniformFiatShamir.lean` instead runs the native program on the compiled proof.
+  `FoldLog.lean` identifies the fold challenge cells it needs and proves it can skip
+  the query vector.
   `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
   Fiat–Shamir bounds on eight points. Its constant-word test applies
   `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and
