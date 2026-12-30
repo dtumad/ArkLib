@@ -3,11 +3,13 @@ Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Alexander Hicks
 -/
+import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
+import ArkLib.ToCompPoly.Univariate.HornerMachine
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -17,6 +19,8 @@ Small immutable histories exercise the named measured extractor and its exact in
 Arithmetic corner cases protect the pinned raw-array interpolation semantics.
 On a two-point domain the native extractor also runs on inputs differing by one read.
 On eight points a mixed fold schedule uses a shared point table on three inputs.
+
+The Horner controller runs above, below and at its exact fuel threshold.
 
 Parts of this file were produced with Codex.
 -/
@@ -350,10 +354,45 @@ def preparedChecks : IO Unit := do
   check "the singleton domain has one row and no squaring" fun _ =>
     (point 0 0).val == domain1 0 && arithmeticCounts c == [0, 0, 0, 0, 0, 0, 0, 0, 1]
 
+private def runHorner (p : Array (ZMod 5)) (k : ℕ) (value : Option (ZMod 5)) : IO Unit := do
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  let (answer, charges) := Arithmetic.Horner.execute p 2 k
+  let visits := charges .coefficientRead + charges .mul + charges .add + charges .metadata
+  unless answer == value && visits == min k (4 * p.size + 1) do
+    throw <| IO.userError s!"Horner failed on {p.size} coefficients with {k} requests"
+
+/-- Exercise the actual machine at, above and below the exact fuel threshold. -/
+def hornerChecks : IO Unit := do
+  runHorner #[] 0 none
+  runHorner #[] 1 (some 0)
+  runHorner #[1, 2, 3] 4 none
+  runHorner #[1, 2, 3] 12 none
+  runHorner #[1, 2, 3] 13 (some 2)
+  runHorner #[1, 2, 3] 14 (some 2)
+  runHorner #[1, 2, 3, 0] 16 none
+  runHorner #[1, 2, 3, 0] 17 (some 2)
+  IO.println "Horner machine passed controller and fuel checks"
+
+/-- Exercise both exits from the compiled scan and check the number of tests. -/
+def filterChecks : IO Unit := do
+  let p (i : Fin 9) := decide (i.val % 2 = 1)
+  let probe (i : Fin 9) : OracleComp (ArithmeticSpec F) {b : Bool // b = p i} := do
+    Arithmetic.tick
+    pure ⟨p i, rfl⟩
+  let run (m i r : ℕ) :=
+    let (xs, price) := profileArithmetic (Fri.takeFilterFromProgram (F := F) p probe m i r)
+    (xs.val.map Fin.val, price .metadata)
+  check "the scan stops after enough hits" fun _ ↦ run 2 0 9 == ([1, 3], 4)
+  check "the scan stops after the test budget" fun _ ↦ run 3 2 4 == ([3, 5], 4)
+  check "the scan respects the end of the domain" fun _ ↦ run 3 5 8 == ([5, 7], 4)
+  check "the scan skips all tests for a zero cap" fun _ ↦ run 0 0 9 == ([], 0)
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
+  FriExtractorRuntime.hornerChecks
   FriExtractorRuntime.extractorChecks
+  FriExtractorRuntime.filterChecks
   FriExtractorRuntime.uniformChecks
   FriExtractorRuntime.preparedChecks

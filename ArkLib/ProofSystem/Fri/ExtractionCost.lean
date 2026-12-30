@@ -195,6 +195,68 @@ def takeFilterFromProgram {N : ℕ} (p : Fin N → Bool)
             ite_eq_right fun hp => hb (b.property.trans hp)]⟩
     else pure ⟨[], by rw [takeFilterFrom, dite_eq_right h]⟩
 
+/- Building the result after each recursive call leaves a stack of binds around the rest
+of the scan. In the free monad each bind traverses every subsequent request. Instead, collect
+the passing indices in reverse order and reverse them once on return. -/
+private def gatherPassing {N : ℕ} (p : Fin N → Bool)
+    (check : (z : Fin N) → OracleComp (ArithmeticSpec F) {b : Bool // b = p z})
+    {out : List (Fin N)} : (m i r : ℕ) → (acc : List (Fin N)) →
+    acc.reverse ++ takeFilterFrom p m i r = out →
+    OracleComp (ArithmeticSpec F) {l : List (Fin N) // l = out}
+  | 0, _, _, acc, inv => pure ⟨acc.reverse, by simpa [takeFilterFrom] using inv⟩
+  | _ + 1, _, 0, acc, inv => pure ⟨acc.reverse, by simpa [takeFilterFrom] using inv⟩
+  | m + 1, i, r + 1, acc, inv =>
+    if h : i < N then do
+      let b ← check ⟨i, h⟩
+      if hb : b.val = true then
+        gatherPassing p check m (i + 1) r (⟨i, h⟩ :: acc) (by
+          rw [← inv, takeFilterFrom, dite_eq_left h, ite_eq_left (b.property ▸ hb),
+            List.reverse_cons, List.append_assoc, List.singleton_append])
+      else
+        gatherPassing p check (m + 1) (i + 1) r acc (by
+          rw [← inv, takeFilterFrom, dite_eq_left h,
+            ite_eq_right fun hp => hb (b.property.trans hp)])
+    else pure ⟨acc.reverse, by simpa [takeFilterFrom, h] using inv⟩
+
+private theorem gatherPassing_eq {N : ℕ} (p : Fin N → Bool)
+    (check : (z : Fin N) → OracleComp (ArithmeticSpec F) {b : Bool // b = p z})
+    {out : List (Fin N)} (m i r : ℕ) (acc : List (Fin N))
+    (inv : acc.reverse ++ takeFilterFrom p m i r = out) :
+    gatherPassing p check m i r acc inv = (do
+      let zs ← takeFilterFromProgram p check m i r
+      pure ⟨acc.reverse ++ zs.val, by rw [zs.property, inv]⟩) := by
+  induction r generalizing m i acc with
+  | zero => cases m <;> simp [gatherPassing, takeFilterFromProgram]
+  | succ r ih =>
+    cases m with
+    | zero => simp [gatherPassing, takeFilterFromProgram]
+    | succ m =>
+      by_cases h : i < N
+      · simp only [gatherPassing, takeFilterFromProgram, h, dite_true, bind_assoc]
+        congr 1
+        funext b
+        split
+        · rw [ih]
+          simp only [bind_assoc, LawfulMonad.pure_bind, List.reverse_cons, List.append_assoc,
+            List.singleton_append]
+        · rw [ih]
+          simp only [bind_assoc, LawfulMonad.pure_bind]
+      · simp [gatherPassing, takeFilterFromProgram, h]
+
+/-- Collect passing indices in reverse order, then reverse once at the end of the scan. -/
+@[no_expose] def takeFilterFromProgramTR {N : ℕ} (p : Fin N → Bool)
+    (check : (z : Fin N) → OracleComp (ArithmeticSpec F) {b : Bool // b = p z})
+    (m i r : ℕ) : OracleComp (ArithmeticSpec F) {l : List (Fin N) // l = takeFilterFrom p m i r} :=
+  gatherPassing p check m i r [] rfl
+
+/-- The compiled scan preserves the full tree of arithmetic requests and its result. -/
+@[csimp] theorem takeFilterFromProgram_eq_tr :
+    @takeFilterFromProgram = @takeFilterFromProgramTR := by
+  funext F _ _ N p check m i r
+  symm
+  refine (gatherPassing_eq (out := takeFilterFrom p m i r) p check m i r [] rfl).trans ?_
+  simp
+
 /-- If each check costs at most `C`, then `takeFilterFromProgram p check m i r`, which runs at
 most `r` checks, costs at most `r • C`. -/
 theorem profileArithmetic_takeFilterFromProgram_le {N : ℕ} (p : Fin N → Bool)

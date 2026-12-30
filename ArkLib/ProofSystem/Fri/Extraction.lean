@@ -49,7 +49,12 @@ no passing position it returns `0`.
 * `Fri.takeFilterFin_eq`: the scan is `((List.finRange N).filter p).take m`.
 * `Fri.extractPolynomial_eq_interpolate`: the extractor is the Lagrange interpolant at the
   selected positions.
-* `Fri.extractPolynomial_spec`: the recovery lemma.
+* `Fri.extractPolynomial_degree_lt`, `Fri.extractPolynomial_eval` and
+  `Fri.extractPolynomial_eq_of_eval_eq` characterize the output on the selected points for
+  arbitrary words, challenges and final polynomials. The degree bound
+  `Fri.extractPolynomial_natDegree_lt` holds on all of these inputs.
+* `Fri.extractPolynomial_spec` extends agreement to every passing position under the recovery
+  hypotheses.
 * `Fri.extractPolynomial_interpolationCost_le`: the operation count of the interpolation
   step. `ArkLib/ProofSystem/Fri/ExtractionCost.lean` bounds the whole extractor, scan
   included (`Fri.profileArithmetic_extractProgram_le`).
@@ -75,6 +80,8 @@ no passing position it returns `0`.
 
 * [Garreta, A., Mohnblatt, N., Wagner, B., *A Simplified Round-by-round Soundness Proof
   of FRI*][GMW25]
+
+Parts of this file were produced with Codex.
 -/
 
 @[expose] public section
@@ -226,6 +233,99 @@ private theorem toPoly_extractPolynomial (w : Fin (k + 1) → F → F) (α : Fin
         (fun i => w 0 (ω (selectedPositions ω s hs d w α q)[i])) := by
   rw [extractPolynomial_eq_interpolate, CPolynomial.CLagrange.cinterpolate_eq_interpolate]
 
+section
+variable (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F) (q : CPolynomial F)
+
+/-- The scan keeps each passing position at most once. -/
+theorem selectedPositions_nodup : (selectedPositions ω s hs d w α q).Nodup := by
+  rw [selectedPositions, takeFilterFin_eq]
+  exact ((List.nodup_finRange _).filter _).take
+
+private theorem passing_length :
+    ((List.finRange (2 ^ n)).filter fun z =>
+      (List.finRange (k + 1)).all fun i => foldConsistent ω s hs w α q z i).length =
+      (acceptingSet ω s hs w α q).card := by
+  rw [← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _)]
+  congr 1
+  ext z
+  simp [mem_acceptingSet_iff]
+
+/-- The number of interpolation nodes is the number of passing positions, capped by the
+degree bound. -/
+theorem length_selectedPositions :
+    (selectedPositions ω s hs d w α q).length =
+      min (2 ^ (∑ j, (s j : ℕ)) * (d : ℕ)) (acceptingSet ω s hs w α q).card := by
+  rw [selectedPositions, takeFilterFin_eq, List.length_take, passing_length]
+
+theorem mem_acceptingSet_of_mem_selectedPositions {z : Fin (2 ^ n)}
+    (hz : z ∈ selectedPositions ω s hs d w α q) : z ∈ acceptingSet ω s hs w α q := by
+  rw [selectedPositions, takeFilterFin_eq] at hz
+  exact (mem_acceptingSet_iff ω s hs w α q z).mpr
+    (List.mem_filter.mp (List.mem_of_mem_take hz)).2
+
+/-- If the passing positions fit, all of them are selected. -/
+theorem mem_selectedPositions_iff_of_card_le
+    (h : (acceptingSet ω s hs w α q).card ≤ 2 ^ (∑ j, (s j : ℕ)) * (d : ℕ))
+    {z : Fin (2 ^ n)} :
+    z ∈ selectedPositions ω s hs d w α q ↔ z ∈ acceptingSet ω s hs w α q := by
+  rw [← passing_length ω s hs w α q] at h
+  rw [selectedPositions, takeFilterFin_eq, List.take_of_length_le h, List.mem_filter,
+    mem_acceptingSet_iff]
+  simp
+
+private theorem selectedPoints_injective :
+    Function.Injective (fun i : Fin (selectedPositions ω s hs d w α q).length =>
+      ω (selectedPositions ω s hs d w α q)[i]) := by
+  intro i j h
+  exact Fin.ext ((selectedPositions_nodup ω s hs d w α q).getElem_inj_iff.mp
+    (CosetFftDomainClass.injective ω h))
+
+/-- The interpolant has degree below the actual number of selected points. With no
+selected points this says that it is zero. -/
+theorem extractPolynomial_degree_lt :
+    (extractPolynomial ω s hs d w α q).toPoly.degree <
+      (selectedPositions ω s hs d w α q).length := by
+  rw [toPoly_extractPolynomial]
+  simpa only [Finset.card_univ, Fintype.card_fin] using
+    Lagrange.degree_interpolate_lt (s := Finset.univ)
+      (fun i : Fin (selectedPositions ω s hs d w α q).length =>
+        w 0 (ω (selectedPositions ω s hs d w α q)[i]))
+      (selectedPoints_injective ω s hs d w α q).injOn
+
+/-- Every output meets the degree bound, independently of the fold checks and the number
+of positions that pass. -/
+theorem extractPolynomial_natDegree_lt :
+    (extractPolynomial ω s hs d w α q).natDegree < 2 ^ (∑ j, (s j : ℕ)) * (d : ℕ) := by
+  rw [CPolynomial.natDegree_toPoly]
+  have hdeg := (extractPolynomial_degree_lt ω s hs d w α q).trans_le
+    (WithBot.coe_le_coe.mpr (length_selectedPositions_le ω s hs d w α q))
+  by_cases h : (extractPolynomial ω s hs d w α q).toPoly = 0
+  · rw [h, natDegree_zero]
+    exact Nat.mul_pos (Nat.two_pow_pos _) d.pos
+  exact (natDegree_lt_iff_degree_lt h).mpr hdeg
+
+/-- The extractor agrees with the input word on every selected point, even for an
+inconsistent history. -/
+theorem extractPolynomial_eval {z : Fin (2 ^ n)} (hz : z ∈ selectedPositions ω s hs d w α q) :
+    (extractPolynomial ω s hs d w α q).toPoly.eval (ω z) = w 0 (ω z) := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hz
+  rw [toPoly_extractPolynomial]
+  exact Lagrange.eval_interpolate_at_node (i := ⟨i, hi⟩) _
+    (selectedPoints_injective ω s hs d w α q).injOn (Finset.mem_univ _)
+
+/-- A polynomial of degree below the number of selected points is the output if it
+agrees with the input word at those points. -/
+theorem extractPolynomial_eq_of_eval_eq {P : Polynomial F}
+    (h : P.degree < (selectedPositions ω s hs d w α q).length)
+    (he : ∀ z ∈ selectedPositions ω s hs d w α q, P.eval (ω z) = w 0 (ω z)) :
+    (extractPolynomial ω s hs d w α q).toPoly = P := by
+  rw [toPoly_extractPolynomial]
+  exact (Lagrange.eq_interpolate_of_eval_eq _ (selectedPoints_injective ω s hs d w α q).injOn
+    (by rwa [Finset.card_univ, Fintype.card_fin])
+    (fun i _ => he _ (List.getElem_mem i.isLt))).symm
+
+end
+
 /-- **The recovery lemma**, after the recovery argument of GMW25, Corollary 5.6. Suppose no fold is
 bad for the words `w` and the challenges `α`, the final polynomial `q` has degree less than `d`,
 and at least a `1 - θ` fraction of the positions pass (`acceptingSet`). Then the extracted
@@ -248,57 +348,25 @@ theorem extractPolynomial_spec (θ : ℝ) (w : Fin (k + 1) → F → F) (α : Fi
     (extractPolynomial ω s hs d w α q).natDegree < 2 ^ (∑ j, (s j : ℕ)) * (d : ℕ) ∧
       ∀ z ∈ acceptingSet ω s hs w α q,
         (extractPolynomial ω s hs d w α q).eval (ω z) = w 0 (ω z) := by
-  set D := 2 ^ (∑ j, (s j : ℕ)) * (d : ℕ) with hD
-  have hDpos : 0 < D := Nat.mul_pos (Nat.two_pow_pos _) d.pos
-  set p := fun z => ((List.finRange (k + 1)).all fun i => foldConsistent ω s hs w α q z i)
-  set L := (List.finRange (2 ^ n)).filter p with hL
-  set zs := selectedPositions ω s hs d w α q with hzs
-  have hzsL : zs = L.take D := takeFilterFin_eq _ _
-  have hnodup : zs.Nodup :=
-    hzsL ▸ ((List.nodup_finRange _).filter _).sublist (List.take_sublist _ _)
-  have hinj : Set.InjOn (fun i : Fin zs.length => ω zs[i])
-      ((Finset.univ : Finset (Fin zs.length)) : Set (Fin zs.length)) :=
-    fun i _ j _ h => Fin.ext ((hnodup.getElem_inj_iff).1 (CosetFftDomainClass.injective ω h))
-  set I := Lagrange.interpolate (Finset.univ : Finset (Fin zs.length)) (fun i => ω zs[i])
-    (fun i => w 0 (ω zs[i])) with hI
-  have hpoly : (extractPolynomial ω s hs d w α q).toPoly = I :=
-    toPoly_extractPolynomial ω s hs d w α q
-  rw [CPolynomial.natDegree_toPoly, hpoly]
-  simp only [CPolynomial.eval_toPoly, hpoly]
-  by_cases hshort : L.length ≤ D
-  · -- Few positions pass: the extractor interpolates at all of them.
-    have hzsL' : zs = L := hzsL.trans (List.take_of_length_le hshort)
-    refine ⟨?_, fun z hz => ?_⟩
-    · have hdeg := Lagrange.degree_interpolate_lt (fun i => w 0 (ω zs[i])) hinj
-      rw [Finset.card_univ, Fintype.card_fin] at hdeg
-      have hlen : zs.length ≤ D := hzsL' ▸ hshort
-      rcases eq_or_ne I 0 with h0 | h0
-      · rw [h0, natDegree_zero]
-        exact hDpos
-      · exact (natDegree_lt_iff_degree_lt h0).2
-          (hdeg.trans_le (WithBot.coe_le_coe.2 hlen))
-    · have hzL : z ∈ zs := by
-        rw [hzsL', hL, List.mem_filter]
-        exact ⟨List.mem_finRange z, (mem_acceptingSet_iff ω s hs w α q z).1 hz⟩
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hzL
-      exact Lagrange.eval_interpolate_at_node (i := ⟨i, hi⟩) _ hinj (Finset.mem_univ _)
-  · -- Enough positions pass: the codeword's polynomial is the interpolant.
-    have hlen : zs.length = D := by
-      rw [hzsL, List.length_take]
-      omega
-    obtain ⟨u, hu, hagree⟩ := exists_codeword_agree_of_foldConsistent ω s hs d θ w α q hsafe hq
-      (acceptingSet ω s hs w α q) (fun z hz => (Finset.mem_filter.1 hz).2) hlarge
-    obtain ⟨P, hP, hPu⟩ := mem_code_iff_eval_of_ne_zero.1 hu
-    have hmem : ∀ i : Fin zs.length, zs[i] ∈ acceptingSet ω s hs w α q := fun i => by
-      have hi : zs[i] ∈ L.take D := hzsL ▸ List.getElem_mem i.isLt
-      have : zs[i] ∈ L := List.mem_of_mem_take hi
-      exact (mem_acceptingSet_iff ω s hs w α q _).2 (List.mem_filter.1 this).2
-    have hPI : P = I := Lagrange.eq_interpolate_of_eval_eq _ hinj
-      (by
-        rw [Finset.card_univ, Fintype.card_fin, hlen]
-        exact (degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 hP)))
-      fun i _ => (hPu _).trans (hagree _ (hmem i))
-    rw [← hPI]
-    exact ⟨hP, fun z hz => (hPu z).trans (hagree z hz)⟩
+  let D := 2 ^ (∑ j, (s j : ℕ)) * (d : ℕ)
+  refine ⟨extractPolynomial_natDegree_lt ω s hs d w α q, ?_⟩
+  simp only [CPolynomial.eval_toPoly]
+  by_cases hshort : (acceptingSet ω s hs w α q).card ≤ D
+  · -- The scan keeps every passing position.
+    exact fun _ hz => extractPolynomial_eval ω s hs d w α q
+      ((mem_selectedPositions_iff_of_card_le ω s hs d w α q hshort).mpr hz)
+  -- The selected points determine the polynomial of the agreeing codeword.
+  obtain ⟨u, hu, hagree⟩ := exists_codeword_agree_of_foldConsistent ω s hs d θ w α q hsafe hq
+    (acceptingSet ω s hs w α q) (fun z hz => (Finset.mem_filter.1 hz).2) hlarge
+  obtain ⟨P, hP, hPu⟩ := mem_code_iff_eval_of_ne_zero.1 hu
+  have eq := extractPolynomial_eq_of_eval_eq ω s hs d w α q (P := P)
+    (by
+      rw [length_selectedPositions, min_eq_left (le_of_not_ge hshort)]
+      exact degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hP))
+    (fun z hz => (hPu z).trans
+      (hagree z (mem_acceptingSet_of_mem_selectedPositions ω s hs d w α q hz)))
+  rw [eq]
+  exact fun z hz => (hPu z).trans (hagree z hz)
+
 
 end Fri

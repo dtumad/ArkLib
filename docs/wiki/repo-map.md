@@ -403,6 +403,9 @@ home_page/            site assets and assembled website root
   `ArkLibTest/ProofSystem/Fri/Extraction.lean`.
   `ToCompPoly/Univariate/ArithmeticNodalInterpolation.lean` supplies the nodal interpolation
   routine and per-kind budget for final witness reconstruction.
+  [HornerMachine](../../ArkLib/ToCompPoly/Univariate/HornerMachine.lean) implements the
+  measured Horner evaluator with a counter and two temporary field values. Its fuel counts
+  requests to the arithmetic handler. The FRI runtime exercises both success and cutoff.
   `RoundConsistency.lean` connects local checks to word folding. Generic persistent-event
   state functions, adaptive accumulation, and the acceptance-to-soundness bridge live in
   `OracleReduction/Security/{BadEvents,Accumulation,Acceptance}.lean`. These proofs use that
