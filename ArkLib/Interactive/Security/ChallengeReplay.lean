@@ -14,6 +14,12 @@ A transcript records one answer at each challenge node on its path. An interacti
 challenge oracle stores those entries in its final cache. Replay queries the challenge nodes on
 the supplied path in order. When the cache holds the transcript's answers, replay returns them
 and preserves the cache.
+
+The number of preceding challenges gives a node's index in the log. The indices
+in a transcript form the interval from zero up to its challenge count. This gives
+both a way to read a cell directly and a proof that node keys do not repeat.
+
+Parts of this file were produced with Codex.
 -/
 
 @[expose] public section
@@ -44,32 +50,64 @@ def Generic.Transcript.challengeEntries : {protocol : FreeM P Unit} →
     | .receiver => ⟨⟨.inl ⟨⟩, h⟩, x⟩ :: entries
     | .sender => entries
 
+namespace ChallengeNode
+
+/-- Number of receiver moves strictly before this node on its branch. -/
+def entryIndex : {protocol : FreeM P Unit} → ChallengeNode roles protocol → ℕ
+  | .pure _, q => q.val.elim
+  | .liftBind _ _, ⟨.inl _, _⟩ => 0
+  | .liftBind a next, ⟨.inr ⟨b, node⟩, h⟩ =>
+    let i := entryIndex (protocol := next b) ⟨node, h⟩
+    match owner roles a with
+    | .receiver => i + 1
+    | .sender => i
+
+private theorem entryIndex_liftEntry {a : P.A} {next : P.B a → FreeM P Unit}
+    (b : P.B a) (e : Sigma (challengeSpec roles (next b))) :
+    entryIndex (liftEntry (roles := roles) (next := next) b e).1 =
+      match owner roles a with
+      | .receiver => entryIndex e.1 + 1
+      | .sender => entryIndex e.1 := rfl
+
+end ChallengeNode
+
+/-- Indexing the challenge entries gives the consecutive addresses starting at zero. -/
+theorem Generic.Transcript.map_entryIndex_challengeEntries {protocol : FreeM P Unit}
+    (tr : Generic.Transcript roles protocol) :
+    tr.challengeEntries.map (fun e => ChallengeNode.entryIndex e.1) =
+      List.range tr.challengeEntries.length := by
+  induction protocol using FreeM.rec with
+  | pure _ => rfl
+  | liftBind a next ih =>
+    obtain ⟨x, tail⟩ := tr
+    have step := ih _ tail
+    simp only [challengeEntries]
+    split <;> rename_i h
+    · rw [List.length_cons, List.length_map, List.range_succ_eq_map, ← step]
+      simp only [List.map_cons, List.map_map, Function.comp_def,
+        ChallengeNode.entryIndex_liftEntry, h]
+      rfl
+    · rw [List.length_map, ← step]
+      simp only [List.map_map, Function.comp_def, ChallengeNode.entryIndex_liftEntry, h]
+
+/-- Reading the cell indexed by a visited challenge node recovers the node and its answer. -/
+theorem Generic.Transcript.getElem?_challengeEntries {protocol : FreeM P Unit}
+    (tr : Generic.Transcript roles protocol) {e : Sigma (challengeSpec roles protocol)}
+    (he : e ∈ tr.challengeEntries) :
+    tr.challengeEntries[ChallengeNode.entryIndex e.1]? = some e := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp he
+  have eq := congrArg (fun xs => xs[i]?) tr.map_entryIndex_challengeEntries
+  rw [List.getElem?_map, hi, Option.map_some,
+    List.getElem?_range (List.getElem?_eq_some_iff.mp hi).choose] at eq
+  exact Option.some.inj eq ▸ hi
+
 /-- A transcript visits each challenge node at most once. -/
 theorem Generic.Transcript.challengeEntries_nodup {protocol : FreeM P Unit}
     (tr : Generic.Transcript roles protocol) :
     (tr.challengeEntries.map Sigma.fst).Nodup := by
-  induction protocol using FreeM.rec with
-  | pure _ => exact List.nodup_nil
-  | liftBind a next ih =>
-    obtain ⟨x, tail⟩ := tr
-    let b := roles.toFunB a x
-    let entries := (Generic.Transcript.challengeEntries tail).map (ChallengeNode.liftEntry b)
-    have tailDistinct : (entries.map Sigma.fst).Nodup := by
-      dsimp only [entries]
-      have mapped := List.Nodup.map (ChallengeNode.child (roles := roles) (next := next)
-        b).injective
-        (ih b tail)
-      rw [List.map_map] at mapped ⊢
-      exact mapped
-    simp only [challengeEntries]
-    split
-    · rename_i root
-      simp only [List.map_cons, List.nodup_cons]
-      refine ⟨?_, tailDistinct⟩
-      intro h
-      obtain ⟨e, _, he⟩ := List.mem_map.mp (by simpa only [List.map_map] using h)
-      exact ChallengeNode.child_ne_root b e.1 root he
-    · exact tailDistinct
+  apply List.Nodup.of_map ChallengeNode.entryIndex
+  rw [List.map_map, Function.comp_def, tr.map_entryIndex_challengeEntries]
+  exact List.nodup_range
 
 /-- Query the supplied handler at each challenge node on the given path.
 Return the nodes paired with their answers in path order. -/

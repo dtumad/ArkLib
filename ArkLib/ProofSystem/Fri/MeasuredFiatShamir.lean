@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 module
 
+public import ArkLib.Interactive.FiatShamir.IndexedLog
 public import ArkLib.Interactive.Choreo.MeasuredFiatShamir
 public import ArkLib.Interactive.Choreo.Moves
 public import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
@@ -18,9 +19,11 @@ FRI program through its read interface. For a prover making at most `Q` counted 
 `friSRError` adds `Q` times the largest of the round errors to the straight-line bound.
 
 Fiat–Shamir first reconstructs the completed view from the verifier's log. The budget
-charges each keyed lookup as a challenge read. One lookup retrieves the whole query
-vector, independently of its length. Searching a log, converting the view, running the
-handlers and local computation outside the arithmetic profile are uncharged.
+charges each keyed lookup or indexed cell probe as a challenge read. The indexed
+reader checks the key at the position given by the challenge node. It can reject a
+permuted log that a search by key could read. Both readers retrieve the entire query
+vector in one read. Searching or indexing a list, checking keys, converting the view,
+running the handlers and work outside the arithmetic profile are uncharged.
 The transfer uses the random oracle model. Every keyed query counts toward the prover budget.
 
 Parts of this file were produced with Codex.
@@ -170,6 +173,29 @@ theorem fri_toPlain_fiatShamir_knowledgeSoundnessWithResources
       (fun _ _ => (k + 2) • Extraction.readCost .challenge + Extraction.budget n s d) :=
   Verifier.fiatShamir_knowledgeSoundnessWithResources_of_sr world _ counts _ D
     (fri_toPlain_srKnowledgeSoundnessWithResources ω s hs d l θ δ world hcounts)
+    (fun _ _ _ _ => le_rfl) (fun _ _ => Nat.zero_le _) (fun _ => Nat.zero_le _)
+    fun path => (OracleProtocolSpec.card_challengeNodesOn_pathOfPlain spec path).trans_le
+      (card_challengeNodesOn_friProtocolSpec_le _)
+
+/-- Fiat–Shamir extraction with at most `k + 2` probes of raw verifier log cells.
+The FRI state extractor ignores the decision log. -/
+theorem fri_toPlain_fiatShamir_indexed_knowledgeSoundnessWithResources
+    {ProverOut WitOut : Transcript (ProtocolSpec.narg (Path (spec).toPlain)) → Type}
+    (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State]
+    (D : Stmt → Extractor.OutputDecoder (protocol := ProtocolSpec.narg (Path (spec).toPlain))
+      (roles := plainRoles) (ProverOut := ProverOut) (WitOut := WitOut) Out DecodedWit)
+    (hcounts : ∀ key, counts (.inr (.inr key))) :
+    NARG.Verifier.knowledgeSoundnessWithResources
+      (oracleVerifier (fri ω s hs d l)).toPlain.fiatShamir (world.prod (.cached _)) counts
+      {z | proximityRelation ω s d δ z.1 z.2} outputRelation D
+      (friSRExtractor ω s hs d l θ δ
+        (WitOut := fun _ path => WitOut ⟨path, ()⟩)).toIndexedNARG (friSRError ω s d l θ δ)
+      (FiatShamir.indexedExtractorProgram (Extraction.readCost .challenge)
+        (friSRProgram ω s hs d l))
+      (fun _ _ => (k + 2) • Extraction.readCost .challenge + Extraction.budget n s d) :=
+  Verifier.fiatShamir_knowledgeSoundnessWithResources_of_indexed world _ counts _ D
+    (fri_toPlain_srKnowledgeSoundnessWithResources ω s hs d l θ δ world hcounts)
+    (fun _ _ _ _ _ _ => rfl)
     (fun _ _ _ _ => le_rfl) (fun _ _ => Nat.zero_le _) (fun _ => Nat.zero_le _)
     fun path => (OracleProtocolSpec.card_challengeNodesOn_pathOfPlain spec path).trans_le
       (card_challengeNodesOn_friProtocolSpec_le _)

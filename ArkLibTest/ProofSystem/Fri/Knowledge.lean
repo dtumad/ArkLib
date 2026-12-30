@@ -808,6 +808,22 @@ example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonem
   ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithResources domain schedule
     scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder (fun _ => trivial)⟩
 
+-- The same three challenge reads suffice when each read returns a single raw log entry.
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ compiledDecoder
+        (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+          (WitOut := fun _ _ => Unit)).toIndexedNARG ε
+        (FiatShamir.indexedExtractorProgram (Extraction.readCost .challenge)
+          (friSRProgram domain schedule scheduleFits 1 16))
+        (fun _ _ => 3 • Extraction.readCost .challenge + Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_indexed_knowledgeSoundnessWithResources domain
+    schedule scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder
+      (fun _ => trivial)⟩
+
 /-! ### A proof that works for every challenge vector -/
 
 private abbrev oneSpec := friProtocolSpec (ZMod 17) 3 1 16
@@ -900,12 +916,16 @@ example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
   simp at last
 
 -- One fixed proof works for every choice of challenges and query positions. The erased
--- verifier accepts the completed view, and the extractor recovers 1 from its verifier log.
+-- verifier accepts the completed view, and both log readers let the extractor recover 1.
 example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
     (∃ out : Claim, ((oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.verify
       oneInput (oneView a b zs).val).run = pure (some out)) ∧
     ((friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
       (WitOut := fun _ _ => Unit)).toNARG (WitOut := fun _ => Unit)
+        oneInput ⟨onePath, ()⟩ () [] (FiatShamir.verifierLog oneInput (oneView a b zs) [])).run =
+      pure (some (1 : CPolynomial (ZMod 17))) ∧
+    ((friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+      (WitOut := fun _ _ => Unit)).toIndexedNARG (WitOut := fun _ => Unit)
         oneInput ⟨onePath, ()⟩ () [] (FiatShamir.verifierLog oneInput (oneView a b zs) [])).run =
       pure (some (1 : CPolynomial (ZMod 17))) := by
   constructor
@@ -913,10 +933,13 @@ example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
     refine ⟨out, ?_⟩
     rw [OracleVerifier.toPlain_verify]
     exact congrArg pure h
-  · simp only [SRExtractor.toNARG, FiatShamir.completeFromLog_verifierLog]
-    have value := friKnowledgeStateFunction_extractAlong domain schedule scheduleFits 1 (l := 16)
+  · have value := friKnowledgeStateFunction_extractAlong domain schedule scheduleFits 1 (l := 16)
       (1 / 8) (5 / 16) oneInput (oneTr a b zs)
     rw [oneHistory, guardedOne] at value
-    exact congrArg pure value
+    constructor
+    · simp only [SRExtractor.toNARG, FiatShamir.completeFromLog_verifierLog]
+      exact congrArg pure value
+    · simp only [SRExtractor.toIndexedNARG, FiatShamir.completeIndexed_verifierLog]
+      exact congrArg pure value
 
 end Fri.KnowledgeTest

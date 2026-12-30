@@ -7,12 +7,18 @@ module
 
 public import ArkLib.Interactive.FiatShamir.Compiler
 public import ArkLib.Interactive.Security.Extractor
+import VCVio.OracleComp.QueryTracking.IndexedLog
 
 /-!
 # Straight-line extractors for Fiat–Shamir
 
 The compiled verifier queries the challenges in path order and then makes the source verifier's
 world queries. Its public log therefore records the completed challenges.
+
+The challenge entries have distinct keys. View reconstruction uses the lookup law
+for this consistent projection. The decision phase can repeat a world query.
+
+Parts of this file were produced with Codex.
 -/
 
 @[expose] public section
@@ -33,19 +39,6 @@ def FiatShamir.verifierLog (stmt : StmtIn) {path : Path protocol}
     view.val.challengeEntries.map fun e => ⟨(stmt, e.1), e.2⟩
   entries.inr ++ decision.inl
 
-private theorem lookup_of_mem_nodup {κ : Type} {spec : OracleSpec κ} [DecidableEq κ]
-    (log : QueryLog spec) (distinct : (log.map Sigma.fst).Nodup)
-    (e : Sigma spec) (he : e ∈ log) : log.lookup? e.1 = some e.2 := by
-  induction log with
-  | nil => cases he
-  | cons a tail ih =>
-    obtain ⟨fresh, rest⟩ := List.nodup_cons.mp distinct
-    rw [QueryLog.lookup?_cons]
-    rcases List.mem_cons.mp he with rfl | he
-    · simp
-    · have different : a.1 ≠ e.1 := fun h => fresh (h ▸ List.mem_map_of_mem he)
-      simpa [different] using ih rest he
-
 /-- Completing a path from the verifier log reconstructed for a view returns that same view. -/
 theorem FiatShamir.completeFromLog_verifierLog [DecidableEq StmtIn]
     [DecidableEq (ChallengeNode plainRoles protocol)] (stmt : StmtIn) {path : Path protocol}
@@ -64,10 +57,11 @@ theorem FiatShamir.completeFromLog_verifierLog [DecidableEq StmtIn]
   apply (completeWith_eq_some_iff protocol tr.path _ ⟨tr, rfl⟩).mpr
   intro e he
   simp only [keyByStatement, simulateQ_spec_query, QueryCache.toPartialImpl_apply]
-  apply lookup_of_mem_nodup log _ (key e) (List.mem_map_of_mem he)
-  change ((tr.challengeEntries.map key).map Sigma.fst).Nodup
-  have hn := tr.challengeEntries_nodup.map (f := Prod.mk stmt) (Prod.mk_right_injective stmt)
-  simpa only [List.map_map, Function.comp_def, key] using hn
+  have hlog : QueryLog.Consistent (spec := keyedChallengeSpec StmtIn protocol) log := by
+    apply QueryLog.consistent_of_nodup_keys
+    have hn := tr.challengeEntries_nodup.map (f := Prod.mk stmt) (Prod.mk_right_injective stmt)
+    simpa only [List.map_map, Function.comp_def, key, log] using hn
+  exact (hlog.lookup?_eq_some_iff (key e).1 (key e).2).mpr (List.mem_map_of_mem (f := key) he)
 
 private theorem log_completeWith {κ : Type} {spec : OracleSpec κ} (protocol : ProtocolSpec)
     (path' : Path protocol)

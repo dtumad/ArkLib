@@ -985,6 +985,7 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.Simulated
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.TaggedProver
 public import ArkLib.Interactive.FiatShamir.Extractor
 public import ArkLib.Interactive.FiatShamir.Grind
+public import ArkLib.Interactive.FiatShamir.IndexedLog
 public import ArkLib.Interactive.FiatShamir.KnowledgeSoundness
 public import ArkLib.Interactive.FiatShamir.MeasuredKnowledgeSoundness
 public import ArkLib.Interactive.FiatShamir.Salt

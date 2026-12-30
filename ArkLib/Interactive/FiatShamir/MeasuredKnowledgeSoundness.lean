@@ -59,6 +59,12 @@ and including the failed one.
 * `Verifier.fiatShamir_knowledgeSoundnessWithResources_of_rbrKnowledgeSoundness`: a locally
   bounded measured knowledge state function gives measured Fiat–Shamir knowledge soundness with
   error `(Q + k) * e` at query budget `Q`.
+
+A successful read of the complete view visits every challenge on the path.
+The same charge calculation applies to a reader that checks the key at a given
+index and to one that searches by key.
+
+Parts of this file were produced with Codex.
 -/
 
 @[expose] public section
@@ -104,53 +110,71 @@ section Charge
 variable {ω : Type} [AddCommMonoid ω] [PartialOrder ω] [IsOrderedAddMonoid ω]
   {P : PFunctor.{0, 0}} (cost : P.A → ω)
 
-private theorem charge_bind_le {α β : Type} (x : FreeM P α) (f : α → FreeM P β) {B C : ω}
-    (hx : ∀ p : Path x, Path.charge cost x p ≤ B)
-    (hf : ∀ a (q : Path (f a)), Path.charge cost (f a) q ≤ C) (q : Path (FreeM.bind x f)) :
-    Path.charge cost (FreeM.bind x f) q ≤ B + C := by
-  rw [Path.charge_splitBind]
-  exact add_le_add (hx _) (hf _ _)
+/-- An interrupted read can cost less than the budget. A successful one costs exactly
+the budget. -/
+private def ChargesOnSuccess {α : Type} (x : FreeM P (Option α)) (B : ω) : Prop :=
+  ∀ p : Path x, Path.charge cost x p ≤ B ∧ (PFunctor.FreeM.output x p ≠ none →
+    Path.charge cost x p = B)
 
-private theorem charge_optionT_map_le {α β : Type} (g : α → β) (y : OptionT (FreeM P) α) {B : ω}
-    (hy : ∀ p : Path y.run, Path.charge cost y.run p ≤ B) (q : Path (g <$> y).run) :
-    Path.charge cost (g <$> y).run q ≤ B := by
-  have h := charge_bind_le cost y.run
+private theorem charges_bind {α β : Type} (x : FreeM P (Option α))
+    (f : Option α → FreeM P (Option β)) {B C : ω}
+    (hx : ChargesOnSuccess cost x B)
+    (hf : ∀ a, ChargesOnSuccess cost (f a) C)
+    (hn : ∀ p : Path (f none), PFunctor.FreeM.output (f none) p = none) :
+    ChargesOnSuccess cost (FreeM.bind x f) (B + C) := by
+  intro p
+  rw [Path.charge_splitBind, Path.output_splitBind]
+  let q := (Path.splitBind x f p).1
+  let r := (Path.splitBind x f p).2
+  have h := hf _ r
+  refine ⟨add_le_add (hx q).1 h.1, fun success => congrArg₂ (· + ·) ((hx q).2 ?_) (h.2 success)⟩
+  have prev : ∀ a (t : Path (f a)), PFunctor.FreeM.output (f a) t ≠ none → a ≠ none := by
+    rintro (_ | a) t h
+    · exact (h (hn t)).elim
+    · exact Option.some_ne_none _
+  exact prev _ r success
+
+omit [IsOrderedAddMonoid ω] in
+private theorem charges_none {α : Type} {B : ω} (hb : 0 ≤ B) :
+    ChargesOnSuccess cost (pure none : FreeM P (Option α)) B :=
+  fun _ => ⟨hb, fun h => False.elim (h rfl)⟩
+
+private theorem charges_map {α β : Type} (g : α → β) (y : OptionT (FreeM P) α) {B : ω}
+    (hy : ChargesOnSuccess cost y.run B) :
+    ChargesOnSuccess cost (g <$> y).run B := by
+  have h := charges_bind cost y.run
     (fun o => match o with | some a => (pure (some (g a)) : FreeM P _) | none => pure none) hy
-    (C := 0) (by rintro (_ | a) q <;> exact le_rfl) q
+    (C := 0) (by rintro (_ | a) q <;> exact ⟨le_rfl, fun _ => rfl⟩) (fun _ => rfl)
   rwa [add_zero] at h
 
-/-- Completion in `OptionT (FreeM P)` charges at most the sum over the challenge nodes of the path
-of the charges of the draws. -/
-private theorem charge_completeWith_run_le (protocol : ProtocolSpec) (path : Path protocol)
+/-- Completion charges each draw. Failure can skip the tail. -/
+private theorem charges_completeWith (protocol : ProtocolSpec) (path : Path protocol)
     (draw : (q : ChallengeNode plainRoles protocol) →
       OptionT (FreeM P) (challengeSpec plainRoles protocol q))
     (c : ChallengeNode plainRoles protocol → ω) (hc : ∀ q, 0 ≤ c q)
-    (hdraw : ∀ q (p : Path (draw q).run), Path.charge cost (draw q).run p ≤ c q) :
-    ∀ p : Path (completeWith protocol path draw).run,
-      Path.charge cost (completeWith protocol path draw).run p ≤
-        ∑ q ∈ challengeNodesOn plainRoles protocol path, c q := by
+    (hdraw : ∀ q, ChargesOnSuccess cost (draw q).run (c q)) :
+    ChargesOnSuccess cost (completeWith protocol path draw).run
+      (∑ q ∈ challengeNodesOn plainRoles protocol path, c q) := by
   induction protocol using FreeM.rec with
   | pure _ =>
     cases path
-    intro p
     rw [challengeNodesOn, Finset.sum_empty]
-    exact le_rfl
+    exact fun _ => ⟨le_rfl, fun _ => rfl⟩
   | liftBind a rest ih =>
     obtain ⟨branch, path⟩ := path
     cases a with
-    | message X =>
+    | message msg =>
       rw [completeWith, sum_challengeNodesOn_sender rfl]
-      exact charge_optionT_map_le cost _ _
+      exact charges_map cost _ _
         (ih branch path _ _ (fun q => hc _) fun q => hdraw (ChallengeNode.child branch q))
-    | challenge C =>
+    | challenge drawType =>
       cases branch
       rw [completeWith, sum_challengeNodesOn_receiver rfl]
-      intro p
-      refine charge_bind_le cost _ _ (hdraw ⟨.inl ⟨⟩, rfl⟩) ?_ p
-      rintro (_ | value) q
-      · exact Finset.sum_nonneg fun q _ => hc _
-      · exact charge_optionT_map_le cost _ _
-          (ih () path _ _ (fun q => hc _) fun q => hdraw ⟨.inr ⟨(), q.val⟩, q.property⟩) q
+      refine charges_bind cost _ _ (hdraw ⟨.inl ⟨⟩, rfl⟩) ?_ (fun _ => rfl)
+      rintro (_ | value)
+      · exact charges_none cost (Finset.sum_nonneg fun q _ => hc _)
+      · exact charges_map cost _ _
+          (ih () path _ _ (fun q => hc _) fun q => hdraw ⟨.inr ⟨(), q.val⟩, q.property⟩)
 
 end Charge
 
@@ -186,6 +210,20 @@ def readView (protocol : ProtocolSpec) (path : Path protocol) :
     fun q => OptionT.mk (PFunctor.FreeM.liftBind (P := readInterface protocol) q
       PFunctor.FreeM.pure)).run
 
+/-- Reading with fixed replies is partial completion with those replies. -/
+theorem liftM_readView (path : Path protocol)
+    (draw : (q : ChallengeNode plainRoles protocol) →
+      Option (challengeSpec plainRoles protocol q)) :
+    ((readView protocol path).liftM (m := Id) draw).run = completeWith protocol path draw := by
+  refine completeWith_natural (m := OptionT (FreeM (readInterface protocol))) (n := Option)
+    (fun y => (y.run.liftM (m := Id) draw).run) (fun _ => rfl) ?_ protocol path
+    (fun q => OptionT.mk (PFunctor.FreeM.liftBind (P := readInterface protocol) q
+      PFunctor.FreeM.pure))
+  intro α β y f
+  simp only [OptionT.run_bind, Option.elimM, FreeM.liftM_bind]
+  generalize (y.run.liftM (m := Id) draw) = r
+  rcases r with _ | a <;> rfl
+
 /-- The SR input that `SRExtractor.toNARG` passes on: the output witness, the prover's log and the
 world portion of the verifier's log. -/
 abbrev srInput (stmt : StmtIn) (path : Path protocol) :=
@@ -216,24 +254,14 @@ theorem run_viewProgram {ω : Type} (readCost : ω) (stmt : StmtIn) (path : Path
     (viewProgram readCost stmt path).run x =
       (completeFromLog stmt path x.2.2).map
         fun view => ⟨view, (x.1, x.2.1, QueryLog.fst x.2.2)⟩ := by
-  let h : (q : ChallengeNode plainRoles protocol) →
-      Id (Option (challengeSpec plainRoles protocol q)) :=
-    fun q => pure ((QueryLog.snd x.2.2).lookup? (stmt, q))
-  have hnat := completeWith_natural (m := OptionT (FreeM (readInterface protocol))) (n := Option)
-    (fun y => (y.run.liftM h).run) (fun _ => rfl) ?_ protocol path
-    (fun q => OptionT.mk (PFunctor.FreeM.liftBind (P := readInterface protocol) q
-      PFunctor.FreeM.pure))
-  · simp only [MeasuredProgram.run, viewProgram, FreeM.liftM_map]
-    rw [completeFromLog, complete, simulateQ_completeWith]
-    change Option.map _ (((readView protocol path).liftM h).run) = _
-    rw [readView, hnat]
-    refine congrArg _ (congrArg (completeWith protocol path) (funext fun q => ?_))
-    simp only [keyByStatement, simulateQ_spec_query, QueryCache.toPartialImpl_apply]
-    rfl
-  · intro α β y f
-    simp only [OptionT.run_bind, Option.elimM, FreeM.liftM_bind]
-    generalize (y.run.liftM h) = r
-    rcases r with _ | a <;> rfl
+  simp only [MeasuredProgram.run, viewProgram, FreeM.liftM_map]
+  rw [completeFromLog, complete, simulateQ_completeWith]
+  change Option.map _ (((readView protocol path).liftM (P := readInterface protocol) (m := Id)
+    fun q => (QueryLog.snd x.2.2).lookup? (stmt, q)).run) = _
+  rw [liftM_readView]
+  refine congrArg _ (congrArg (completeWith protocol path) (funext fun q => ?_))
+  simp only [keyByStatement, simulateQ_spec_query, QueryCache.toPartialImpl_apply]
+  rfl
 
 /-- **The program of the Fiat–Shamir extractor.** Read the completed view from the verifier's log
 with `viewProgram`, then run the SR program `program` at that view. Return `none` if an entry is
@@ -248,8 +276,7 @@ def extractorProgram {ω : Type} (readCost : ω)
 
 end FiatShamir
 
-variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)]
-
+variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)] in
 /-- If the SR extractor `E` returns the run of `program`, its Fiat–Shamir translation returns the
 run of `FiatShamir.extractorProgram readCost program`. -/
 theorem SRExtractor.toNARG_realizedByLogProgram {ω : Type}
@@ -271,18 +298,25 @@ theorem SRExtractor.toNARG_realizedByLogProgram {ω : Type}
 
 namespace FiatShamir
 
+section
+
 variable {ω : Type} [AddCommMonoid ω] [PartialOrder ω] [IsOrderedAddMonoid ω]
 
-omit [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)] in
+private theorem charges_readView {readCost : ω} (hread : 0 ≤ readCost) (path : Path protocol) :
+    ChargesOnSuccess (fun _ => readCost) (readView protocol path)
+      ((challengeNodesOn plainRoles protocol path).card • readCost) := by
+  rw [← Finset.sum_const]
+  exact charges_completeWith (fun _ => readCost) protocol path _ (fun _ => readCost)
+    (fun _ => hread) (by rintro q ⟨b, ⟨⟩⟩; exact ⟨(add_zero _).le, fun _ => add_zero _⟩)
+
 /-- Every completed path of `readView` costs at most `readCost` per challenge node of the path. -/
 theorem charge_readView_le {readCost : ω} (hread : 0 ≤ readCost) (path : Path protocol)
     (p : Path (readView protocol path)) :
     Path.charge (fun _ => readCost) (readView protocol path) p ≤
-      (challengeNodesOn plainRoles protocol path).card • readCost := by
-  rw [← Finset.sum_const]
-  exact charge_completeWith_run_le (fun _ => readCost) protocol path _ (fun _ => readCost)
-    (fun _ => hread) (by rintro q ⟨b, ⟨⟩⟩; exact (add_zero _).le) p
+      (challengeNodesOn plainRoles protocol path).card • readCost :=
+  (charges_readView hread path p).1
 
+variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)] in
 /-- With at most `k` challenge nodes on every path, every completed path of the reading program
 costs at most `k • readCost`. -/
 theorem viewProgram_costAtMost {readCost : ω} (hread : 0 ≤ readCost) {k : ℕ}
@@ -293,6 +327,20 @@ theorem viewProgram_costAtMost {readCost : ω} (hread : 0 ≤ readCost) {k : ℕ
   (Path.charge_pullMap _ _ p).trans_le ((charge_readView_le hread path _).trans
     (nsmul_le_nsmul_left hread (hcount path)))
 
+end
+
+/-- A successful path charges every challenge. Counting at unit price first lets us
+use an arbitrary additive monoid for the exact price. -/
+theorem charge_readView_of_success {ω : Type} [AddMonoid ω] (readCost : ω)
+    (path : Path protocol) (p : Path (readView protocol path))
+    (h : PFunctor.FreeM.output (readView protocol path) p ≠ none) :
+    Path.charge (fun _ => readCost) (readView protocol path) p =
+      (challengeNodesOn plainRoles protocol path).card • readCost := by
+  have count := (charges_readView (Nat.zero_le 1) path p).2 h
+  simpa [Function.comp_def] using
+    (Path.charge_map_addMonoidHom (multiplesHom ω readCost) (c := fun _ => 1)
+      (readView protocol path) p).trans (congrArg (multiplesHom ω readCost) count)
+
 /-- The number of counted prover queries in an optional SR input, `0` when it is absent. -/
 def srInputSize (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop)
     [DecidablePred counts] {stmt : StmtIn} {path : Path protocol} :
@@ -300,29 +348,56 @@ def srInputSize (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles pr
   | none => 0
   | some y => SRExtractor.countedQueries counts y.2.2.1
 
-omit [AddCommMonoid ω] [PartialOrder ω] [IsOrderedAddMonoid ω] in
+/-- Bind the recovered view to the SR program. If recovery failed, the input size is zero
+and the SR program spends nothing. -/
+theorem costWithin_of_view {ω : Type} [Add ω] [Zero ω] [LE ω]
+    {counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop}
+    [DecidablePred counts] {stmt : StmtIn} {path : Path protocol}
+    {program : SRExtractor.Program ambient StmtIn protocol WitIn
+      (fun _ path => WitOut ⟨path, ()⟩) ω}
+    {budget : ℕ → ω}
+    (h : ∀ view, (program stmt path view).CostWithin
+      (fun x => SRExtractor.countedQueries counts x.2.1) budget) (hz : 0 ≤ budget 0) :
+    (MeasuredProgram.sigma fun view => program stmt path view).optionBind.CostWithin
+      (srInputSize counts) budget := by
+  rintro (_ | ⟨view, y⟩) p
+  · exact hz
+  · exact (Path.charge_pullMapLens _ _ p).trans_le (h view y _)
+
+/-- Attaching a recovered view to an SR input preserves the counted prover log when
+recovery succeeds. Failure has size zero. -/
+theorem srInputSize_output_le {P : PFunctor.{0, 0}}
+    (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop)
+    [DecidablePred counts] {stmt : StmtIn} {path : Path protocol}
+    (x : SRExtractor.ProgramInput ambient StmtIn protocol
+      (fun _ path => WitOut ⟨path, ()⟩) stmt path)
+    (reader : FreeM P (Option (TranscriptAt plainRoles protocol path)))
+    (p : Path (Option.map (fun v => (⟨v, x⟩ : srInput stmt path)) <$> reader)) :
+    srInputSize counts
+      (FreeM.output (Option.map (fun v => (⟨v, x⟩ : srInput stmt path)) <$> reader) p) ≤
+        NARG.countedQueries counts x.2.1 := by
+  rw [output_map]
+  generalize FreeM.output reader _ = r
+  cases r
+  · exact Nat.zero_le _
+  · exact le_rfl
+
+variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)] in
 /-- The output of the reading program has at most as many counted prover queries as its input.
 A present view comes with the prover's log unchanged, and an absent one has size `0`. -/
-theorem viewProgram_outputWithin
+theorem viewProgram_outputWithin {ω : Type}
     (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop)
     [DecidablePred counts] (readCost : ω) (stmt : StmtIn) (path : Path protocol) :
     (viewProgram (ambient := ambient) (WitOut := WitOut) readCost stmt path).OutputWithin
-      (fun x => NARG.countedQueries counts x.2.1) (srInputSize counts) id := fun x p => by
-  have key : ∀ o : Option (TranscriptAt plainRoles protocol path),
-      srInputSize counts (o.map fun view =>
-        (⟨view, (x.1, x.2.1, QueryLog.fst x.2.2)⟩ : srInput stmt path)) ≤
-        NARG.countedQueries counts x.2.1 := by
-    rintro (_ | view)
-    · exact Nat.zero_le _
-    · exact le_rfl
-  erw [output_map]
-  exact key _
+      (fun x => NARG.countedQueries counts x.2.1) (srInputSize counts) id := fun x p =>
+  srInputSize_output_le counts (x.1, x.2.1, QueryLog.fst x.2.2) (readView protocol path) p
 
 end FiatShamir
 
 /-! ### Measured Fiat–Shamir knowledge soundness -/
 
-variable [∀ q, SampleableType (challengeSpec plainRoles protocol q)]
+variable [DecidableEq StmtIn] [DecidableEq (ChallengeNode plainRoles protocol)]
+  [∀ q, SampleableType (challengeSpec plainRoles protocol q)]
   (world : StatefulOracle unifSpec ambient) (V : Verifier ambient protocol StmtIn StmtOut)
   (counts : ℕ ⊕ (ι ⊕ (StmtIn × ChallengeNode plainRoles protocol)) → Prop) [DecidablePred counts]
   {ProverOut : Transcript (ProtocolSpec.narg (Path protocol)) → Type} {DecodedWit : Type}
@@ -364,11 +439,8 @@ theorem Verifier.fiatShamir_knowledgeSoundnessWithResources_of_sr
     rw [SRExtractor.toSR_toNARG]
     exact h.1 q
   · rintro stmt ⟨path, ⟨⟩⟩
-    have houter : (MeasuredProgram.sigma fun view => program stmt path view).optionBind.CostWithin
-        (FiatShamir.srInputSize counts) (fun n => budget n stmt) := by
-      rintro (_ | ⟨view, y⟩) p
-      · exact hzero stmt
-      · exact (Path.charge_pullMapLens _ _ p).trans_le (h.2.2 stmt path view y _)
+    have houter := FiatShamir.costWithin_of_view (program := program) (counts := counts)
+      (h.2.2 stmt path) (hzero stmt)
     exact houter.comp (hmono stmt)
       ((FiatShamir.viewProgram_costAtMost hread hcount stmt path).costWithin _)
       (FiatShamir.viewProgram_outputWithin counts readCost stmt path)

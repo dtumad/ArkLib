@@ -364,7 +364,8 @@ home_page/            site assets and assembled website root
   domain size, cubically for arbitrary fold arity and quadratically for bounded arity.
   `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
   game. In the random oracle model, Fiat–Shamir reconstructs the view with one verifier
-  log lookup per challenge, including one for the whole query vector.
+  log lookup per challenge, including one for the whole query vector. The indexed
+  variant uses one raw cell per challenge and checks its key.
   `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
   Fiat–Shamir bounds on eight points. Its constant-word test applies
   `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and
@@ -1123,7 +1124,10 @@ home_page/            site assets and assembled website root
   removed on 2026-12-12, and that contract is now historical. Its tree version for `srGame` is
   `Verifier.srKnowledgeSoundnessWithResources` in `StateRestoration/Measured.lean`, proved from a
   measured knowledge state function in `StateRestoration/MeasuredOfRoundByRound.lean` and carried
-  through Fiat–Shamir in `FiatShamir/MeasuredKnowledgeSoundness.lean`. The
+  through Fiat–Shamir in `FiatShamir/MeasuredKnowledgeSoundness.lean`.
+  `FiatShamir/IndexedLog.lean` prices individual cell probes when the extractor ignores
+  the decision log. The challenge node determines its address by
+  `ChallengeNode.entryIndex` in `Security/ChallengeReplay.lean`. The
   [common accounting boundary](../design/03a-extractor-efficiency.md#proof-and-accounting-boundary)
   applies to every count certificate, and the
   [native composition priorities](../design/05-roadmap.md#native-resource-composition) record
