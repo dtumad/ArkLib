@@ -3,6 +3,7 @@ Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Alexander Hicks
 -/
+import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
@@ -281,8 +282,23 @@ def extractorChecks : IO Unit := do
     single.2 (.inr .domainRead) == 1 && single.2 (.inl .inv) == 0 &&
     single.2 (.inl .mul) == 0
 
+/-- Exercise both exits from the compiled scan and check the number of tests. -/
+def filterChecks : IO Unit := do
+  let p (i : Fin 9) := decide (i.val % 2 = 1)
+  let probe (i : Fin 9) : OracleComp (ArithmeticSpec F) {b : Bool // b = p i} := do
+    Arithmetic.tick
+    pure ⟨p i, rfl⟩
+  let run (m i r : ℕ) :=
+    let (xs, price) := profileArithmetic (Fri.takeFilterFromProgram (F := F) p probe m i r)
+    (xs.val.map Fin.val, price .metadata)
+  check "the scan stops after enough hits" fun _ ↦ run 2 0 9 == ([1, 3], 4)
+  check "the scan stops after the test budget" fun _ ↦ run 3 2 4 == ([3, 5], 4)
+  check "the scan respects the end of the domain" fun _ ↦ run 3 5 8 == ([5, 7], 4)
+  check "the scan skips all tests for a zero cap" fun _ ↦ run 0 0 9 == ([], 0)
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
   FriExtractorRuntime.extractorChecks
+  FriExtractorRuntime.filterChecks
