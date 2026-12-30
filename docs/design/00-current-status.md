@@ -43,6 +43,8 @@ knowledge state function (`Fri.friMeasuredKnowledgeStateFunction`), whose compos
 extraction program fits the budget `extractCostBound n s d d`, and the verifier of `fri` is
 straight-line knowledge sound with that extractor and budget
 (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`).
+`Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources` charges the input reads as well.
+One extractor program handles every statement and transcript at fixed FRI parameters.
 Two forms of one implication derive plain (not round-by-round) knowledge soundness from the
 round-by-round theorems. A test applies `Choreo.nonAdaptiveKnowledgeSoundness_of_rbrKnowledgeSoundness`
 to two rounds of Sum-check. `Spartan.spartan_nonAdaptiveKnowledgeSoundness` applies
@@ -221,9 +223,13 @@ programs compute its extraction, and along every transcript they cost at most
 `extractCostBound n s d d` for each kind of instruction. The verifier of `fri` is straight-line
 knowledge sound with this extractor and budget, and with the path sums of `Fri.friRbrError` as
 its error (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). The error is at most the error of
-`Fri.fri_nonAdaptiveSoundness` (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le`). A state-restoration
-knowledge theorem for `fri` with this extractor and budget is intended, not existing. The Choreo
-state-restoration theorem (#1765) has no measured form yet.
+`Fri.fri_nonAdaptiveSoundness` (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le`).
+`Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources` attains the latter error with
+one program across all inputs. It charges a guard, final coefficients, challenges and fewer
+than twice the initial domain size in word reads, in addition to the arithmetic budget
+([D17, section 8.8](interaction-rebuild/D17-fri.md#88-one-program-for-all-inputs)).
+A state-restoration knowledge theorem for `fri` with this extractor and budget remains open.
+The Choreo state-restoration theorem (#1765) has no measured form yet.
 
 Batched FRI on the interaction layer is in `ArkLib/ProofSystem/Fri/Batched/`
 ([D17, section 9](interaction-rebuild/D17-fri.md#9-batched-fri), #1737). The block `batchedFri`
