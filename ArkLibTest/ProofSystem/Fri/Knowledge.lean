@@ -11,6 +11,7 @@ import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 import ArkLib.ProofSystem.Fri.DomainBudget
+import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -708,5 +709,214 @@ example : ∃ ε < (7 / 10 : ℝ≥0∞),
       (Extraction.budget 3 schedule 1) :=
   ⟨_, error_lt, fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule
     scheduleFits 1 8 (1 / 8) (5 / 16) Set.univ unitDecoder⟩
+
+/-! ### Fiat–Shamir over the same eight-point domain -/
+
+open OracleSpec PFunctor FreeM
+
+private abbrev erased := (friProtocolSpec (ZMod 17) 3 1 16).toPlain
+
+private abbrev Input := (Fin 0 → ZMod 17) × (historySlot (ZMod 17) 0).bundle.Data
+
+private instance : DecidableEq Input :=
+  inferInstanceAs (DecidableEq ((Fin 0 → ZMod 17) × (Fin 1 → ZMod 17 → ZMod 17)))
+
+private def nodeEq {a : PlainPos} {next : PlainPoly.B a → ProtocolSpec}
+    (eq : DecidableEq (PlainPoly.B a)) (tail : ∀ b, DecidableEq (Node (next b))) :
+    DecidableEq (Node (.liftBind a next : ProtocolSpec)) :=
+  inferInstanceAs (DecidableEq (PUnit ⊕ ((b : PlainPoly.B a) × Node (next b))))
+
+-- The proof path contains two messages, a word and the terminal polynomial.
+-- The challenges have unit branches, including the vector of query positions.
+private instance : DecidableEq (ChallengeNode plainRoles erased) := by
+  letI : DecidableEq (Node erased) := by
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (ZMod 17 → ZMod 17))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq (CPolynomial (ZMod 17)))) fun _ => ?_
+    refine nodeEq (inferInstanceAs (DecidableEq Unit)) fun _ => ?_
+    exact inferInstanceAs (DecidableEq PEmpty)
+  exact inferInstanceAs (DecidableEq {n : Node erased // _})
+
+private def compiledDecoder (_ : Input) :
+    Extractor.OutputDecoder (roles := plainRoles) (protocol := ProtocolSpec.narg (Path erased))
+      (ProverOut := fun _ => Claim) (WitOut := fun _ => Unit) Claim Unit where
+  claim _ out := some out
+  witness _ _ _ := some ()
+  convert _ _ _ := ()
+
+example (stmt : Input) (obs : Outcome plainRoles (ProtocolSpec.narg (Path erased))
+    (fun _ => Claim) Claim) :
+    (compiledDecoder stmt).judgement.valid Set.univ obs ↔ ∃ t, obs.2.2 = some t := by
+  constructor
+  · rintro ⟨t, h, _⟩
+    exact ⟨t, h⟩
+  · rintro ⟨t, h⟩
+    exact ⟨t, h, (), rfl, Set.mem_univ _⟩
+
+-- Two counted prover queries and sixteen sampled positions. The query vector is a single
+-- challenge. The verifier's three log lookups are charged separately from the two reads of
+-- fold challenges in the FRI extractor.
+private theorem compiledError_lt :
+    friSRError domain schedule 1 16 (1 / 8) (5 / 16) 2 < 19 / 20 := by
+  have q : ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 16 ≤
+      ((1 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_coe_nnreal]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hi : (⨆ j, (foldingError (ω := domain) schedule 1 (1 / 8) j : ℝ≥0∞)) ≤
+      ((4 / 17 : ℝ≥0) : ℝ≥0∞) := by
+    apply iSup_le
+    intro i
+    fin_cases i
+    · exact foldingError_zero_le
+    · exact foldingError_one_le.trans (ENNReal.coe_le_coe.mpr
+        (div_le_div_of_nonneg_right (by norm_num) (by positivity)))
+  have m := max_le hi (q.trans (ENNReal.coe_le_coe.mpr
+    ((div_le_div_iff₀ (by norm_num) (by norm_num)).mpr (by norm_num))))
+  simp only [friSRError, Nat.cast_ofNat]
+  rw [Fin.sum_univ_two]
+  refine (add_le_add (mul_le_mul_right m _)
+    (add_le_add (add_le_add foldingError_zero_le foldingError_one_le) q)).trans_lt ?_
+  rw [show (2 : ℝ≥0∞) = ((2 : ℝ≥0) : ℝ≥0∞) by norm_num,
+    ← ENNReal.coe_mul, ← ENNReal.coe_add, ← ENNReal.coe_add, ← ENNReal.coe_add,
+    ← ENNReal.ofReal_coe_nnreal,
+    ENNReal.ofReal_lt_iff_lt_toReal (by positivity)
+      (ENNReal.div_lt_top (by simp) (by simp)).ne]
+  norm_num
+
+private def keyed : ℕ ⊕ (PEmpty.{1} ⊕ (Input × ChallengeNode plainRoles erased)) → Prop
+  | .inr (.inr _) => True
+  | _ => False
+
+private instance : DecidablePred keyed := by
+  rintro (_ | _ | _)
+  · exact isFalse id
+  · exact isFalse id
+  · exact isTrue trivial
+
+example (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State] :
+    ∃ ε : ℕ → ℝ≥0∞, ε 2 < 19 / 20 ∧
+      NARG.Verifier.knowledgeSoundnessWithResources
+        (oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.fiatShamir
+        (world.prod (.cached _)) keyed
+        {z | proximityRelation domain schedule 1 (5 / 16) z.1 z.2} Set.univ compiledDecoder
+        (friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+          (WitOut := fun _ _ => Unit)).toNARG ε
+        (FiatShamir.extractorProgram (Extraction.readCost .challenge)
+          (friSRProgram domain schedule scheduleFits 1 16))
+        (fun _ _ => 3 • Extraction.readCost .challenge + Extraction.budget 3 schedule 1) :=
+  ⟨_, compiledError_lt, fri_toPlain_fiatShamir_knowledgeSoundnessWithResources domain schedule
+    scheduleFits 1 16 (1 / 8) (5 / 16) (counts := keyed) world compiledDecoder (fun _ => trivial)⟩
+
+/-! ### A proof that works for every challenge vector -/
+
+private abbrev oneSpec := friProtocolSpec (ZMod 17) 3 1 16
+
+private def oneInput : Input := friInput (fun _ => 1)
+
+private def oneWords : Fin 2 → ZMod 17 → ZMod 17 := fun _ _ => 1
+
+private def oneTr (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3))
+    (q : CPolynomial (ZMod 17) := 1) : OracleTranscript oneSpec :=
+  ⟨a, ⟨fun _ => 1, ⟨b, ⟨q, ⟨zs, ⟨⟩⟩⟩⟩⟩⟩
+
+private def onePath : Path erased :=
+  (oneSpec.toPlainTranscript (oneTr 0 0 (fun _ => 0))).path
+
+private def oneView (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    TranscriptAt plainRoles erased onePath :=
+  ⟨oneSpec.toPlainTranscript (oneTr a b zs), rfl⟩
+
+private theorem oneFold_iff (α : Fin 2 → ZMod 17) (z : Fin (2 ^ 3)) (i : Fin 2)
+    (q : CPolynomial (ZMod 17)) :
+    foldConsistent domain schedule scheduleFits oneWords α q z i = true ↔
+      1 = if i.val < 1 then 1 else q.eval (foldPoint domain schedule z i) := by
+  rw [foldConsistent, RoundConsistency.roundConsistencyCheck_eq_true_iff]
+  change (Lagrange.interpolate Finset.univ (fiberPoint domain schedule scheduleFits z i) 1).eval
+    (α i) = _ ↔ _
+  rw [Lagrange.interpolate_one (fiberPoint_injective domain schedule scheduleFits z i).injOn
+    Finset.univ_nonempty, Polynomial.eval_one]
+  split <;> rfl
+
+private theorem oneFold (α : Fin 2 → ZMod 17) (z : Fin (2 ^ 3)) (i : Fin 2) :
+    foldConsistent domain schedule scheduleFits oneWords α 1 z i = true := by
+  simp [oneFold_iff]
+
+private theorem guardedOne (α : Fin 2 → ZMod 17) :
+    guardedExtract domain schedule scheduleFits 1 ((α, 1), oneWords) = 1 := by
+  have fit : (1 : CPolynomial (ZMod 17)).val.size ≤ 1 :=
+    CPolynomial.size_le_of_natDegree_lt _ (by rw [CPolynomial.natDegree_one]; decide)
+  unfold guardedExtract
+  dsimp only
+  erw [ite_eq_left fit]
+  let xs := selectedPositions domain schedule scheduleFits 1 oneWords α 1
+  have nd : xs.Nodup := by
+    unfold xs selectedPositions
+    rw [takeFilterFin_eq]
+    exact ((List.nodup_finRange _).filter _).sublist (List.take_sublist _ _)
+  have len : 0 < xs.length := by
+    unfold xs selectedPositions
+    rw [takeFilterFin_eq, List.length_take]
+    refine lt_min (Nat.mul_pos (Nat.two_pow_pos _) (by decide)) ?_
+    exact List.length_pos_iff_exists_mem.mpr ⟨0, List.mem_filter.mpr
+      ⟨by simp, List.all_eq_true.mpr fun i _ => oneFold α 0 i⟩⟩
+  apply CPolynomial.toPoly_injective
+  rw [extractPolynomial_eq_interpolate, CPolynomial.CLagrange.cinterpolate_eq_interpolate,
+    CPolynomial.toPoly_one]
+  exact Lagrange.interpolate_one (s := Finset.univ) (v := fun i : Fin xs.length => domain xs[i])
+    (fun i _ j _ h => Fin.ext (nd.getElem_inj_iff.mp (CosetFftDomainClass.injective domain h)))
+    ⟨⟨0, len⟩, Finset.mem_univ _⟩
+
+private theorem oneHistory (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) (q : CPolynomial (ZMod 17)) :
+    extractionHistory (n := 3) (l := 16) schedule oneInput (oneTr a b zs q) =
+      ((![a, b], q), oneWords) := by
+  refine Prod.ext (Prod.ext ?_ rfl) ?_
+  · funext i
+    fin_cases i <;> rfl
+  · funext i
+    fin_cases i <;> rfl
+
+private theorem oneAccepts (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    (oracleVerifier (fri domain schedule scheduleFits 1 16)).validAcceptance
+      oneInput (oneTr a b zs) Set.univ := by
+  refine ⟨((![a, b], 1), oneWords), ?_, Set.mem_univ _⟩
+  refine (decisionOn_eq_some_iff domain schedule scheduleFits 1 oneInput (oneTr a b zs) _).mpr
+    ⟨oneHistory a b zs 1, ?_, fun m i => oneFold _ _ _⟩
+  change (1 : CPolynomial (ZMod 17)).natDegree < 1
+  rw [CPolynomial.natDegree_one]
+  decide
+
+-- The zero polynomial also passes the degree guard. It fails at the final fold,
+-- even if all sixteen queries pick the same position.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    ¬ (oracleVerifier (fri domain schedule scheduleFits 1 16)).validAcceptance
+      oneInput (oneTr a b zs 0) Set.univ := by
+  rintro ⟨out, h, _⟩
+  obtain ⟨same, _, pass⟩ := (decisionOn_eq_some_iff domain schedule scheduleFits 1 oneInput
+    (oneTr a b zs 0) out).mp h
+  rw [oneHistory] at same
+  subst out
+  have last := (oneFold_iff _ _ (Fin.last 1) 0).mp (pass 0 (Fin.last 1))
+  simp at last
+
+-- One fixed proof works for every choice of challenges and query positions. The erased
+-- verifier accepts the completed view, and the extractor recovers 1 from its verifier log.
+example (a b : ZMod 17) (zs : Fin 16 → Fin (2 ^ 3)) :
+    (∃ out : Claim, ((oracleVerifier (fri domain schedule scheduleFits 1 16)).toPlain.verify
+      oneInput (oneView a b zs).val).run = pure (some out)) ∧
+    ((friSRExtractor domain schedule scheduleFits 1 16 (1 / 8) (5 / 16)
+      (WitOut := fun _ _ => Unit)).toNARG (WitOut := fun _ => Unit)
+        oneInput ⟨onePath, ()⟩ () [] (FiatShamir.verifierLog oneInput (oneView a b zs) [])).run =
+      pure (some (1 : CPolynomial (ZMod 17))) := by
+  constructor
+  · obtain ⟨out, h, _⟩ := oneAccepts a b zs
+    refine ⟨out, ?_⟩
+    rw [OracleVerifier.toPlain_verify]
+    exact congrArg pure h
+  · simp only [SRExtractor.toNARG, FiatShamir.completeFromLog_verifierLog]
+    have value := friKnowledgeStateFunction_extractAlong domain schedule scheduleFits 1 (l := 16)
+      (1 / 8) (5 / 16) oneInput (oneTr a b zs)
+    rw [oneHistory, guardedOne] at value
+    exact congrArg pure value
 
 end Fri.KnowledgeTest

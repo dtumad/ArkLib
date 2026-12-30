@@ -1330,6 +1330,7 @@ public import ArkLib.ProofSystem.Fri.ExtractionHistory
 public import ArkLib.ProofSystem.Fri.ExtractionReads
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
+public import ArkLib.ProofSystem.Fri.MeasuredFiatShamir
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
 public import ArkLib.ProofSystem.Fri.Projection

@@ -362,7 +362,13 @@ home_page/            site assets and assembled website root
   program for all words and transcripts. `ExtractionHistory.lean` and `ExtractionReads.lean`
   justify copying its inputs. `DomainBudget.lean` bounds its declared calls in the initial
   domain size, cubically for arbitrary fold arity and quadratically for bounded arity.
-  `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises this program on eight points.
+  `MeasuredFiatShamir.lean` uses that program on completed views in the state-restoration
+  game. In the random oracle model, Fiat–Shamir reconstructs the view with one verifier
+  log lookup per challenge, including one for the whole query vector.
+  `ArkLibTest/ProofSystem/Fri/Knowledge.lean` exercises both the straight-line and
+  Fiat–Shamir bounds on eight points. Its constant-word test applies
+  `Fri.decisionOn_eq_some_iff` to both a proof that accepts for every challenge vector and
+  one that fails at the final fold.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable
   oracle reduction; `VerifierExecution.lean` identifies its exact acceptance event and
   `InputRelation.lean` owns the input word and strict proximity language and connects them

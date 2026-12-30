@@ -13,6 +13,8 @@ public import ArkLib.Interactive.Choreo.Knowledge
 In some protocols, including FRI, every round of a loop carries the extracted witness
 back unchanged. Then the straight-line extractor only needs the statement, oracle data and
 transcript of the tail. `repeatUpTail` recovers them even on a rejected run.
+When the rounds have no checks, `eval_repeatUp_of_no_checks` reduces verification to
+evaluation of the same tail.
 
 Parts of this file were produced with Codex.
 -/
@@ -39,6 +41,30 @@ def repeatUpTail : (n : ℕ) → {q : OracleProtocolSpec} →
     let (y, t) := repeatUpTail n (q := (p n).append fun _ => q) (fun i => body i.castSucc) x tr
     let u := Generic.Transcript.split (p n) (fun _ => q) t
     ((oracleAccepts (body (Fin.last n))).claim y u.1, u.2)
+
+/-- When the loop body makes no checks, the tail at the recovered claim and transcript
+accounts for the entire evaluation, including its list of checks. -/
+theorem eval_repeatUp_of_no_checks (n : ℕ) {q : OracleProtocolSpec}
+    (body : (i : Fin n) → T i →
+      Choreo .oracle (.base (B i)) (B (i + 1)) (W i) (W (i + 1)) (T (i + 1)) (p i))
+    (tail : T n → Choreo .oracle (.base (B n)) Out (W n) R StmtOut q)
+    (silent : ∀ i a d t, ((body i a).eval d t).1 = [])
+    (x : T 0 × (B 0).Data) (tr : OracleTranscript (repeatProtocolSpec p n q)) :
+    (repeatUp n body tail x.1).eval x.2 tr =
+      (tail (repeatUpTail n body x tr).1.1).eval
+        (repeatUpTail n body x tr).1.2 (repeatUpTail n body x tr).2 := by
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    rw [repeatUp_succ, repeatUpTail]
+    erw [ih (q := (p n).append fun _ => q) _ _ (fun i => silent i.castSucc)]
+    generalize repeatUpTail (T := T) (B := B) (W := W) (p := p) n
+      (q := (p n).append fun _ => q) (fun i => body i.castSucc) x tr = u
+    rcases u with ⟨v, t⟩
+    rw [← Generic.Transcript.append_split (p n) (fun _ => q) t]
+    simp only [Generic.Transcript.split_append, oracleAccepts_claim]
+    erw [eval_bind]
+    simp only [silent, List.nil_append]
 
 /-- If every round extracts the incoming witness unchanged, the composed extractor returns
 the result of the tail on the data recovered by `repeatUpTail`. -/
