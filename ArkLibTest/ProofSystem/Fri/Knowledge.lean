@@ -265,6 +265,24 @@ private def extract (w : Fin 2 → ZMod 17 → ZMod 17) : CPolynomial (ZMod 17) 
     [2, 6].all fun i : Fin (2 ^ 3) ↦ (extract w).eval (domain i) == w 0 (domain i),
     extract w == p₀)
 
+-- The two input words are zero. The transmitted polynomial is one, so even the
+-- final fold fails everywhere. The interpolant at the empty selection is zero.
+example : selectedPositions domain schedule scheduleFits 1 0 0 1 = [] ∧
+    extractPolynomial domain schedule scheduleFits 1 0 0 1 = 0 := by
+  have no : acceptingSet domain schedule scheduleFits 0 0 1 = ∅ := by
+    apply Finset.eq_empty_iff_forall_notMem.mpr
+    intro z hz
+    have bad := (Finset.mem_filter.mp hz).2 1
+    simp [foldConsistent, RoundConsistency.roundConsistencyCheck_eq_true_iff,
+      CPolynomial.eval_toPoly] at bad
+  have len := length_selectedPositions domain schedule scheduleFits 1 0 0 1
+  rw [no, Finset.card_empty, min_zero] at len
+  have empty := List.length_eq_zero_iff.mp len
+  refine ⟨empty, CPolynomial.toPoly_injective ?_⟩
+  rw [CPolynomial.toPoly_zero]
+  exact extractPolynomial_eq_of_eval_eq domain schedule scheduleFits 1 0 0 1
+    (by simp) (by simp [empty])
+
 /-! ### The extractor as a measured program -/
 
 /-- The kinds of arithmetic instruction, in the order of `ArithmeticCostKind`. -/
