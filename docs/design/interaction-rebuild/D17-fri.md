@@ -905,8 +905,11 @@ For fold arities `2 ^ (s i) ≤ M`, `Extraction.total_budget_le_of_arity_le` giv
 ### 8.9 Extraction from verifier logs
 
 [`MeasuredFiatShamir.lean`](../../../ArkLib/ProofSystem/Fri/MeasuredFiatShamir.lean)
-proves `fri_toPlain_srKnowledgeSoundnessWithResources`. Its extractor runs the program
-of section 8.8 on a completed view of the plain verifier. For an adaptive prover
+proves `fri_toPlain_srKnowledgeSoundnessWithUniformResources`. The code of section 8.8
+is fixed before the statement, path, completed view, converted witness and logs are
+known. Only the handler sees them. In FRI it answers requests from the statement
+and completed view, ignoring the other inputs. Specializing the handler gives
+`fri_toPlain_srKnowledgeSoundnessWithResources`. For an adaptive prover
 making at most `Q` counted queries, `friSRError` adds `Q` times the largest round error
 to the closed-form error of section 8.7. Every keyed challenge query must count.
 

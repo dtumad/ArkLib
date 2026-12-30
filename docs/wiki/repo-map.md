@@ -68,7 +68,8 @@ home_page/            site assets and assembled website root
   (`Notions.lean`) and the theorems that round-by-round soundness and knowledge soundness imply
   them (`OfRoundByRound.lean`), with one file per proof step under `OfRoundByRound/`.
   `Measured.lean` and `MeasuredOfRoundByRound.lean` hold the cost-indexed knowledge notion and its
-  proof from a measured knowledge state function.
+  proof from a measured knowledge state function. `Uniform.lean` fixes the program across
+  all statements, paths, views, converted witnesses and logs.
   `StateRestoration/Completion.lean` and `StateRestoration/Honest.lean` hold the completion and
   honest-run lemmas that the Fiat–Shamir compiler and extractor use. `Adaptive.lean` defines the
   adaptive prover and the unqualified, adaptive notions `Verifier.soundness` and

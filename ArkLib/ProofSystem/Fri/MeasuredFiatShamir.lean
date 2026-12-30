@@ -7,13 +7,14 @@ module
 
 public import ArkLib.Interactive.Choreo.MeasuredFiatShamir
 public import ArkLib.Interactive.Choreo.Moves
+public import ArkLib.Interactive.Security.StateRestoration.Uniform
 public import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 
 /-!
 # Measured state restoration and Fiat–Shamir for FRI
 
 The straight-line, state-restoration and Fiat–Shamir extractors all run the same guarded
-interpolation on a completed transcript. `friSRProgram` supplies that transcript to the fixed
+interpolation on a completed transcript. `friSRInterface` supplies that transcript to the fixed
 FRI program through its read interface. For a prover making at most `Q` counted queries,
 `friSRError` adds `Q` times the largest of the round errors to the straight-line bound.
 
@@ -69,15 +70,20 @@ def friSRExtractor {WitOut : Stmt → Path (spec).toPlain → Type} :
   (friStraightLineMeasured ω s hs d l θ δ).toKnowledgeStateFunction.plainSRExtractor
     (fun _ _ _ => some ())
 
+/-- The handler answers reads from the statement and the completed view. It ignores both
+logs and the output witness. -/
+def friSRInterface {WitOut : Stmt → Path (spec).toPlain → Type} :
+    Extractor.Access (SRExtractor.Input ([]ₒ : OracleSpec PEmpty.{1}) Stmt (spec).toPlain
+      WitOut) Extraction.Kind :=
+  (Extraction.historyInterface ω s hs d).contramap fun x =>
+    extractionHistory s x.stmt ((spec).ofPlainTranscript x.view.val)
+
 /-- Run the fixed FRI program with reads answered from the input statement and the completed
 view. Log access belongs to the Fiat–Shamir transform. -/
 def friSRProgram {WitOut : Stmt → Path (spec).toPlain → Type} :
     SRExtractor.Program ([]ₒ : OracleSpec PEmpty.{1}) Stmt (spec).toPlain (CPolynomial F)
       WitOut Extraction.Cost :=
-  fun stmt _ view =>
-    ((Extraction.historyInterface ω s hs d).measured
-      (Extraction.program ω s hs d)).contramap
-        fun _ => extractionHistory s stmt ((spec).ofPlainTranscript view.val)
+  (friSRInterface ω s hs d l).srProgram (Extraction.program ω s hs d)
 
 /-- The same FRI program realizes the completed-view extractor on all views and logs. -/
 theorem friSRExtractor_realizedBy {WitOut : Stmt → Path (spec).toPlain → Type} :
@@ -117,41 +123,63 @@ variable [DecidableEq ((Fin 0 → F) × (historySlot F 0).bundle.Data)]
   {outputRelation : Set (OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle ×
     DecodedWit)}
 
+section
+
+variable
+  {Payload WitOut : ((Fin 0 → F) × (historySlot F 0).bundle.Data) →
+    Path (friProtocolSpec F n k l).toPlain → Type}
+  {statement : SROutcome ([]ₒ : OracleSpec PEmpty.{1})
+    ((Fin 0 → F) × (historySlot F 0).bundle.Data) (friProtocolSpec F n k l).toPlain Payload
+    (OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle) →
+    Option (OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle)}
+  {witness : ∀ stmt path, TranscriptAt plainRoles (friProtocolSpec F n k l).toPlain path →
+    OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle →
+    Payload stmt path → Option DecodedWit}
+  {readWitness : ∀ stmt path,
+    OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle →
+    DecodedWit → WitOut stmt path}
+
+/-- One program works for every statement, path, completed view and pair of logs in the
+state-restoration game. Each fold challenge costs one read. The program never requests
+the vector of query positions. -/
+theorem fri_toPlain_srKnowledgeSoundnessWithUniformResources
+    (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State]
+    (hcounts : ∀ key, counts (.inr (.inr key))) :
+    (oracleVerifier (fri ω s hs d l)).toPlain.srKnowledgeSoundnessWithUniformResources world counts
+      {z | proximityRelation ω s d δ z.1 z.2} outputRelation statement witness readWitness
+      (friSRExtractor ω s hs d l θ δ) (friSRError ω s d l θ δ)
+      (friSRInterface ω s hs d l) (Extraction.program ω s hs d) (Extraction.budget n s d) := by
+  refine ⟨fun Q => ?_, friSRExtractor_realizedBy ω s hs d l θ δ,
+    Extraction.costAtMost_program ω s hs d⟩
+  refine (oracleVerifier (fri ω s hs d l)).toPlain.srKnowledgeSoundnessWith_mono world counts
+    ?_ le_rfl
+    (srError_le_friSRError ω s d l θ δ Q)
+  refine Choreo.toPlain_srKnowledgeSoundnessWith
+    (p := spec) (W := fun _ _ => Unit) (WitOut := WitOut) (Payload := Payload)
+    (inputRelation := {z | proximityRelation ω s d δ z.1 z.2})
+    (outputRelation := outputRelation) (errorAt := friRbrError ω s d l θ δ)
+    (statement := statement) (witness := witness) (readWitness := readWitness)
+    (relOut := fun _ _ _ _ => True) (oracleVerifier (fri ω s hs d l)) world
+    (friKnowledgeStateFunction ω s hs d l θ δ (fun _ (_ : Unit) => True))
+    (locallyBounded_friKnowledgeStateFunction ω s hs d l θ δ (fun _ (_ : Unit) => True))
+    (fun stmt tr _ => guardedExtract ω s hs d (extractionHistory s stmt tr))
+    ?_ (fun _ _ _ => some ()) (fun _ _ _ _ _ _ => ⟨(), rfl, trivial⟩) hcounts Q
+  intro stmt tr w
+  cases w
+  exact friKnowledgeStateFunction_extractAlong ω s hs d (l := l) θ δ stmt tr
+
 /-- State-restoration knowledge soundness of the plain FRI verifier. Every completed path of
 the extractor fits the budget of the fixed straight-line program, at every prover budget. -/
 theorem fri_toPlain_srKnowledgeSoundnessWithResources
-    {Payload WitOut : Stmt → Path (spec).toPlain → Type}
-    {statement : SROutcome ([]ₒ : OracleSpec PEmpty.{1}) Stmt (spec).toPlain Payload Out →
-      Option Out}
-    {witness : ∀ stmt path, TranscriptAt plainRoles (spec).toPlain path → Out →
-      Payload stmt path → Option DecodedWit}
-    {readWitness : ∀ stmt path, Out → DecodedWit → WitOut stmt path}
     (world : StatefulOracle unifSpec ([]ₒ : OracleSpec PEmpty.{1})) [Nonempty world.State]
     (hcounts : ∀ key, counts (.inr (.inr key))) :
     (oracleVerifier (fri ω s hs d l)).toPlain.srKnowledgeSoundnessWithResources world counts
       {z | proximityRelation ω s d δ z.1 z.2} outputRelation statement witness readWitness
       (friSRExtractor ω s hs d l θ δ) (friSRError ω s d l θ δ) (friSRProgram ω s hs d l)
-      (fun _ _ => Extraction.budget n s d) := by
-  refine ⟨fun Q => ?_, friSRExtractor_realizedBy ω s hs d l θ δ, ?_⟩
-  · refine (oracleVerifier (fri ω s hs d l)).toPlain.srKnowledgeSoundnessWith_mono world counts
-      ?_ le_rfl
-      (srError_le_friSRError ω s d l θ δ Q)
-    refine Choreo.toPlain_srKnowledgeSoundnessWith
-      (p := spec) (W := fun _ _ => Unit) (WitOut := WitOut) (Payload := Payload)
-      (inputRelation := {z | proximityRelation ω s d δ z.1 z.2})
-      (outputRelation := outputRelation) (errorAt := friRbrError ω s d l θ δ)
-      (statement := statement) (witness := witness) (readWitness := readWitness)
-      (relOut := fun _ _ _ _ => True) (oracleVerifier (fri ω s hs d l)) world
-      (friKnowledgeStateFunction ω s hs d l θ δ (fun _ (_ : Unit) => True))
-      (locallyBounded_friKnowledgeStateFunction ω s hs d l θ δ (fun _ (_ : Unit) => True))
-      (fun stmt tr _ => guardedExtract ω s hs d (extractionHistory s stmt tr))
-      ?_ (fun _ _ _ => some ()) (fun _ _ _ _ _ _ => ⟨(), rfl, trivial⟩) hcounts Q
-    intro stmt tr w
-    cases w
-    exact friKnowledgeStateFunction_extractAlong ω s hs d (l := l) θ δ stmt tr
-  · intro stmt path view
-    exact ((Extraction.costAtMost_program ω s hs d).measured.contramap
-      (fun _ => extractionHistory s stmt ((spec).ofPlainTranscript view.val))).costWithin _
+      (fun _ _ => Extraction.budget n s d) :=
+  (fri_toPlain_srKnowledgeSoundnessWithUniformResources ω s hs d l θ δ world hcounts).toMeasured
+
+end
 
 /-- Fiat–Shamir knowledge soundness of FRI. View reconstruction adds at most `k + 2`
 challenge reads to the fixed extraction program. -/

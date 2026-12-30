@@ -132,7 +132,7 @@ theorem fri_toPlain_fiatShamir_knowledgeSoundnessWithUniformResources
   apply ((oracleVerifier (fri ω s hs d l)).toPlain.fiatShamir_knowledgeSoundness_iff_sr
     world counts Q _ D _ _).mpr
   rw [FoldLog.extractor_toSR ω s hs d l θ δ]
-  exact (fri_toPlain_srKnowledgeSoundnessWithResources ω s hs d l θ δ world hcounts
+  exact (fri_toPlain_srKnowledgeSoundnessWithUniformResources ω s hs d l θ δ world hcounts
     (statement := FiatShamir.srClaim D) (witness := FiatShamir.srWitness D)
     (readWitness := FiatShamir.srReadOut D)).1 Q
 
