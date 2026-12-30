@@ -1293,6 +1293,30 @@ theorem fixed_read_bits_iff (B : ℕ) :
 
 #print axioms fixed_read_bits_iff
 
+/-- Under the same decoder and uniform draws, the verifier can accept the prover's
+actual claim on an input where the extractor pays at least 76 bits. The event includes
+agreement with the value returned by the implementation. -/
+theorem fixed_read_bits_reachable
+    {code : FreeM cells.ops (Option (CPolynomial (ZMod 17)))}
+    (h : (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)
+      (WitOut := fun _ => Unit)).UniformlyRealizedBy cells code) :
+    ∃ stmt, ∃ prover : OracleProverStrategy unifSpec (friProtocolSpec (ZMod 17) 3 1 8)
+        (fun _ => Claim),
+      0 < Pr{let z ← ((StatefulOracle.ofStateless
+        ⟨uniformDraw (friProtocolSpec (ZMod 17) 3 1 8)⟩).experiment
+        ((oracleVerifier (fri domain schedule scheduleFits 1 8)).extractionGame unitDecoder.reader
+          (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16))
+          stmt prover))}[
+        let result := cells.runWithCost code ⟨stmt, z.1.1, ()⟩
+        z.1.2.2 = some z.1.2.1 ∧ result.1 = z.2 ∧ 76 ≤ width result.2] := by
+  obtain ⟨x, y, _, paid, pos⟩ := exists_prEvent_readBudget_le domain schedule scheduleFits 1
+    (fun y _ => y) unitDecoder.reader (fun _ _ => rfl) h
+  refine ⟨x.stmt, OracleProverStrategy.ofTranscript _ x.tr (fun _ => y), ?_⟩
+  obtain ⟨z, hz, rfl⟩ := (prEvent_pos_iff _ _).mp pos
+  exact (prEvent_pos_iff _ _).mpr ⟨_, hz, rfl, rfl, width_reads ▸ width_mono paid⟩
+
+#print axioms fixed_read_bits_reachable
+
 end
 
 end Fri.KnowledgeTest

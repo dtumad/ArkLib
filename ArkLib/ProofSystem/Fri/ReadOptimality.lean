@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 module
 
+public import ArkLib.Interactive.Choreo.TranscriptSupport
 public import ArkLib.ProofSystem.Fri.ReadSensitivity
 import ArkLib.ProofSystem.Fri.Fibers
 import ArkLib.ToMathlib.LinearAlgebra.LagrangePowerFiber
@@ -29,6 +30,8 @@ or a different read interface can change the budget.
 
 `knowledgeSoundnessWithReadBudget_iff` separates the error of the named extractor from
 the cost of its uniform implementation when only input operations carry a price.
+Under uniform challenges and successful decoding, the expensive input can occur in the
+actual extraction game (`exists_prEvent_readBudget_le`).
 
 Parts of this file were produced with Codex.
 -/
@@ -883,5 +886,48 @@ theorem knowledgeSoundnessWithReadBudget_iff (θ δ : ℝ)
         costAtMost_program ω s hs d⟩
     refine ⟨program ω s hs d, (h.toMeasured.mapCost φ monoφ).mono le_rfl (fun _ _ => ?_)⟩
     rwa [budget, map_add, free, add_zero]
+
+/-- An expensive run can occur in the extraction game. Assume that the prover can
+supply a terminal value for each possible decision and the reader decodes these values
+on every acceptance. For each correct implementation, sending the messages of a fixed
+transcript gives a positive probability of acceptance and of returning the program's
+result at the indicated input. Its recorded charge covers all four read counts.
+
+The input and prover may depend on the code. The game does not record costs. The
+charge is that of running the code on the very input passed to the extractor. -/
+theorem exists_prEvent_readBudget_le [SampleableType F] {θ δ : ℝ}
+    {ProverOut WitOut : OracleTranscript (friProtocolSpec F n k l) → Type}
+    (out : OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle →
+      ∀ tr, ProverOut tr)
+    (reader : Extractor.OutputReader (roles := oracleRoles) (ProverOut := ProverOut)
+      (WitOut := WitOut) (StmtOut := OracleVerifier.Output (FinalStatement F k)
+        (historySlot F k).bundle))
+    (decodes : ∀ tr y, (reader ⟨tr, out y tr, some y⟩ y rfl).isSome)
+    {code : FreeM (interface ω s hs d WitOut).ops (Option (CPolynomial F))}
+    (h : (friStraightLineExtractor ω s hs d l θ δ).UniformlyRealizedBy
+      (interface ω s hs d WitOut) code) :
+    ∃ x : RunInput F n k l WitOut, ∃ y,
+      reader ⟨x.tr, out y x.tr, some y⟩ y rfl = some x.out ∧
+      readBudget n s d ≤ ((interface ω s hs d WitOut).runWithCost code x).2 ∧
+      0 < Pr{let z ←
+        ((StatefulOracle.ofStateless ⟨uniformDraw (friProtocolSpec F n k l)⟩).experiment
+        ((oracleVerifier (fri ω s hs d l)).extractionGame reader
+          (friStraightLineExtractor ω s hs d l θ δ) x.stmt
+          (OracleProverStrategy.ofTranscript _ x.tr (out y))))}[
+          z = (⟨x.tr, out y x.tr, some y⟩,
+            ((interface ω s hs d WitOut).runWithCost code x).1)] := by
+  have inh (t) : Nonempty (WitOut t) := by
+    obtain ⟨w, _⟩ := Option.isSome_iff_exists.mp (decodes t ((fun _ => 0, 0), fun _ _ => 0))
+    exact ⟨w⟩
+  obtain ⟨⟨stmt, tr, _⟩, ⟨y, accepted, _⟩, paid⟩ := exists_accepting_readBudget_le ω s hs d inh h
+  obtain ⟨w, read⟩ := Option.isSome_iff_exists.mp (decodes tr y)
+  refine ⟨⟨stmt, tr, w⟩, y, read, paid, (prEvent_pos_iff _ _).mpr ⟨_, ?_, rfl⟩⟩
+  have run := (oracleVerifier (fri ω s hs d l)).mem_support_run_ofTranscript stmt tr (out y)
+  change (oracleVerifier (fri ω s hs d l)).decisionOn stmt tr = some y at accepted
+  rw [support_experiment_uniformDraw, accepted] at run
+  rw [support_experiment_uniformDraw, OracleVerifier.extractionGame, mem_support_bind_iff]
+  refine ⟨_, run, ?_⟩
+  simp only [read, Option.elim_some, h stmt tr w, liftComp_pure,
+    LawfulApplicative.map_pure, mem_support_pure_iff, Extractor.Access.runWithCost_eq]
 
 end Fri.Extraction

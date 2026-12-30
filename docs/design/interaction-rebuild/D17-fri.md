@@ -1009,6 +1009,20 @@ replies. `Fri.KnowledgeTest.fixed_read_bits_iff` proves that an error below 7/10
 a read budget `B` are attainable together exactly when `76 ≤ B`. This prices replies
 at fixed width. No lower bound on compression or on other extractors follows.
 
+The accepting input can arise in the experiment. A prover sends the public and oracle
+messages in order from that transcript. At a challenge node it can still send the same
+later messages no matter which challenge it receives. Uniform draws give positive
+probability to the required sequence. For a terminal output that the reader decodes on
+every acceptance, `Extraction.exists_prEvent_readBudget_le` gives positive probability
+of the program's result, its input transcript and an accepting decision together.
+`Fri.KnowledgeTest.fixed_read_bits_reachable` uses the prover's own claim as the
+accepted statement. The recorded price on such an input is at least 76 bits.
+
+The statement and prover can depend on the implementation. This argument gives no
+numerical lower bound on the probability of the expensive run or the expected price.
+The cost comes from running the implementation on the actual input to extraction.
+The experiment itself still returns an outcome and the extracted witness.
+
 For compiled proofs, require the extractor to translate back to the named
 state-restoration extractor. With the field projections of section 8.9,
 [`FoldLog.readBudget_iff`](../../../ArkLib/ProofSystem/Fri/LogOptimality.lean)
