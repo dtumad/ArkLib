@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 import ArkLib.ToMathlib.LinearAlgebra.FiniteDimensional
 import ArkLib.ToMathlib.LinearAlgebra.LagrangeLine
+import ArkLib.ToMathlib.LinearAlgebra.LagrangePowerFiber
 import ArkLib.ToMathlib.LinearAlgebra.LineInjectivity
 import ArkLib.ToMathlib.LinearAlgebra.TriangularInjective
 import Mathlib.Algebra.CharP.Basic
@@ -19,6 +20,8 @@ import Mathlib.Tactic.Ring
 
 /-!
 # Acceptance tests for linear algebra bounds and interpolation
+
+The power fiber examples were produced with Codex.
 -/
 
 open Module Polynomial Finset Lagrange
@@ -99,6 +102,28 @@ example : (C 1 + C 2 * X : ℝ[X]) =
     fin_cases i <;> norm_num [v]
 
 end LagrangeLineTest
+
+namespace PowerFiberTest
+
+/-- Interpolation at zero averages the values at the two square roots of one. -/
+example (a b : ℚ) : (interpolate univ ![(1 : ℚ), -1] ![a, b]).eval 0 * 2 = a + b := by
+  let u := ![(1 : ℚ), -1]
+  have inj : Set.InjOn u (univ : Finset (Fin 2)) := by
+    intro i _ j _ h
+    fin_cases i <;> fin_cases j <;> norm_num [u] at *
+  have equal : ∀ i ∈ (univ : Finset (Fin 2)), ∀ j ∈ (univ : Finset (Fin 2)),
+      u i ^ (univ : Finset (Fin 2)).card = u j ^ (univ : Finset (Fin 2)).card := by
+    intro i _ j _
+    fin_cases i <;> fin_cases j <;> norm_num [u]
+  simpa [u, Fin.sum_univ_two] using eval_interpolate_zero_mul_card inj equal ![a, b]
+
+-- The same claim for the distinct nodes zero and one would fail.
+example : (interpolate univ LagrangeLineTest.v ![0, 1]).eval 0 * 2 ≠ (0 : ℚ) + 1 := by
+  rw [show (0 : ℚ) = LagrangeLineTest.v 0 from rfl,
+    Lagrange.eval_interpolate_at_node _ LagrangeLineTest.v_injOn (mem_univ _)]
+  norm_num [LagrangeLineTest.v]
+
+end PowerFiberTest
 
 namespace LineInjectivityTest
 
