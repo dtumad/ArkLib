@@ -29,7 +29,7 @@ eight-point coset `3 * ⟨2⟩`, with two binary folds, final degree bound `1`, 
 4. The extractor as a measured program (`extractProgram`). On the words of items 1 to 3 it returns
    `extractPolynomial`, and its charge fits the budget `extractCostBound` at every kind of
    instruction. With the change at `domain 1`, the check of position `1` stops at its failing fold
-   check at level `0`, and the scan stops after position `4`. The packaged program
+   check at level `0`. Position `4` passes by reusing the check at `0`. The packaged program
    `extractBudgetedProgram` returns `extractPolynomial` on the input `(w, α, q)`.
 5. `extractPolynomial_spec`, `fri_rbrKnowledgeSoundness` and the main statements of
    `ExtractionCost.lean` depend only on the standard axioms, and `fri_rbrKnowledgeSoundness`
@@ -308,7 +308,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
 
 -- With the change at `domain 1`, position `1` fails its fold check at level `0`. Its check stops
 -- there and costs that one fold check, while the check of position `0` costs both fold checks.
--- The scan keeps `0, 2, 3, 4` and stops: it costs the checks of the positions `0, …, 4`.
+-- The scan keeps `0, 2, 3, 4`. It checks only `0, …, 3` because `4` has the same checks as `0`.
 /-- info: (false, true, true, true) -/
 #guard_msgs in
 #eval
@@ -319,7 +319,7 @@ private def positionCharge (w : Fin 2 → ZMod 17 → ZMod 17) (z : Fin (2 ^ 3))
       costKinds.map (foldCheckCharge w 0 0 + foldCheckCharge w 0 1),
     costKinds.map (profileArithmetic
         (scanProgram domain schedule scheduleFits 1 w finalStmt.1 finalStmt.2)).2 ==
-      costKinds.map (((List.finRange (2 ^ 3)).take 5).map (positionCharge w)).sum)
+      costKinds.map (((List.finRange (2 ^ 3)).take 4).map (positionCharge w)).sum)
 
 -- The packaged program, run on the input `(w, α, q)`, returns `extractPolynomial`.
 /-- info: true -/

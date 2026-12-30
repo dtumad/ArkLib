@@ -1322,6 +1322,8 @@ public import ArkLib.ProofSystem.Fri.Completeness
 public import ArkLib.ProofSystem.Fri.ErrorBounds
 public import ArkLib.ProofSystem.Fri.Extraction
 public import ArkLib.ProofSystem.Fri.ExtractionCost
+public import ArkLib.ProofSystem.Fri.FiberScan
+public import ArkLib.ProofSystem.Fri.Fibers
 public import ArkLib.ProofSystem.Fri.FoldingSoundness
 public import ArkLib.ProofSystem.Fri.Knowledge
 public import ArkLib.ProofSystem.Fri.MeasuredKnowledge

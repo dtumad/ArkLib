@@ -353,6 +353,10 @@ home_page/            site assets and assembled website root
   oracle. A follow-up of design record D20, section 10.4, ports that oracle and deletes both
   components.
 
+- `ProofSystem/Fri/Fibers.lean` proves that all positions in a first fold fiber have the
+  same checks. `FiberScan.lean` recovers the selected positions from one representative per
+  fiber. `ExtractionCost.lean` uses this scan in the measured extraction program.
+
 - `ProofSystem/Fri/FoldingSoundness.lean` and `QuerySoundness.lean` contain the algebraic
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable

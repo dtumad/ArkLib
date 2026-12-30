@@ -445,8 +445,8 @@ theorem programAlong_budget_friMeasuredStages_le {WitOut : Type}
 
 /-- **The closed form of the budget of FRI extraction.** Let `M` bound the fiber sizes
 `2 ^ s j`. Along every transcript, the composed extraction program makes at most
-`2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * D ^ 2` additions, and as many subtractions,
-multiplications, inversions and equality tests, where `D = 2 ^ (∑ j, s j) * d`
+`2 ^ (n - s 0) * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * D ^ 2` additions, and as many
+subtractions, multiplications, inversions and equality tests, where `D = 2 ^ (∑ j, s j) * d`
 (`extractCostBound_le` with `e = d`). -/
 theorem programAlong_budget_friMeasuredStages_le_closedForm {WitOut : Type}
     (relOut : OracleVerifier.Output (FinalStatement F k) (historySlot F k).bundle → WitOut →
@@ -454,7 +454,8 @@ theorem programAlong_budget_friMeasuredStages_le_closedForm {WitOut : Type}
     (tr : OracleTranscript (friProtocolSpec F n k l)) (M : ℕ) (hM : ∀ j, 2 ^ (s j : ℕ) ≤ M)
     {kind : ArithmeticCostKind} (hkind : kind ∈ [.add, .sub, .mul, .inv, .eq]) :
     ((friMeasuredStages ω s hs d l θ δ relOut).programAlong stmt tr).budget kind ≤
-      2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + d) + 8 * (2 ^ (∑ j, (s j : ℕ)) * d) ^ 2 :=
+      2 ^ (n - (s 0 : ℕ)) * ((k + 1) * (8 * M ^ 2 + M + 1) + d) +
+        8 * (2 ^ (∑ j, (s j : ℕ)) * d) ^ 2 :=
   (programAlong_budget_friMeasuredStages_le ω s hs d l θ δ relOut stmt tr kind).trans
     (extractCostBound_le s d d M hM hkind)
 

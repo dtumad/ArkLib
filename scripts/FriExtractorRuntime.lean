@@ -3,6 +3,7 @@ Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Alexander Hicks
 -/
+import ArkLib.ProofSystem.Fri.ExtractionCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
@@ -281,8 +282,26 @@ def extractorChecks : IO Unit := do
     single.2 (.inr .domainRead) == 1 && single.2 (.inl .inv) == 0 &&
     single.2 (.inl .mul) == 0
 
+/-- Exercise the measured native scan on a full first block, an empty block and a
+single passing offset. The latter supplies both selected positions. -/
+def fiberChecks : IO Unit := do
+  let run := fun (w : F → F) (expected : List ℕ) (tested : ℕ) =>
+    let word := fun _ : Fin 1 => w
+    let result := profileArithmetic
+      (Fri.scanProgram domain8 schedule (by decide) 1 word challenges 0)
+    let one := fun z => (profileArithmetic
+      (Fri.positionCheckProgram domain8 schedule (by decide) word challenges 0 z)).2
+    let paid := (((List.finRange (2 ^ 3)).take tested).map one).sum
+    result.1.val.map Fin.val == expected &&
+      arithmeticCounts result.2 == arithmeticCounts paid
+  check "first block stops early at the cap" fun _ => run (fun _ => 0) [0, 1] 2
+  check "one representative per failed fiber" fun _ => run (fun _ => 1) [] 4
+  check "passing offsets repeat in order with no extra checks" fun _ =>
+    run (fun x => if x = 3 ∨ x = -3 then 0 else 1) [0, 4] 4
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
   FriExtractorRuntime.extractorChecks
+  FriExtractorRuntime.fiberChecks

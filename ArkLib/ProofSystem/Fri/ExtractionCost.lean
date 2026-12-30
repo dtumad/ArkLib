@@ -5,7 +5,7 @@ Authors: Alexander Hicks, Quang Dao
 -/
 module
 
-public import ArkLib.ProofSystem.Fri.Extraction
+public import ArkLib.ProofSystem.Fri.FiberScan
 public import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
 public import ArkLib.ToCompPoly.Univariate.ArithmeticMeasured
 
@@ -26,9 +26,10 @@ The program has three layers.
   `i + 1` at `foldPoint ω s z i` if `i < k`. If `i = k`, it is the final polynomial `q` there,
   evaluated by Horner's method. The program returns `foldConsistent ω s hs w α q z i`, the check of
   the protocol, computed through the same interpolant.
-* **The scan** (`scanProgram`). It tests the positions in index order with the fold checks at the
-  levels `0, …, k`, stops at a position's first failing check, and stops the scan once it has kept
-  `D = 2 ^ (∑ j, s j) * d` positions, as `takeFilterFin` does. It returns `selectedPositions`.
+* **The scan** (`scanProgram`). It checks the first position in each first fold fiber,
+  stopping earlier if `D = 2 ^ (∑ j, s j) * d` positions have passed. Every other position in
+  that fiber has the same checks. Repeating the passing offsets in index order up to the
+  original cap gives `selectedPositions` (`liftPositions_eq`).
 * **The extractor** (`extractProgram`). It runs the scan, then `interpolateNodal` at the points of
   the kept positions, as `extractPolynomial` does. It returns `extractPolynomial`.
 
@@ -102,9 +103,10 @@ projected query points. The count of this module is narrower in those respects.
   `nodalInterpolationProfileBound m` over at most `D` nodes. No single node count need maximize
   every coordinate: at `D = 4` the maximum of `add` comes from four nodes and the maximum of `eq`
   from three.
-* **What the closed form overcounts.** `extractCostBound_le` charges every one of the `2 ^ n`
-  positions all `k + 1` fold checks and the evaluation of `q`, while the scan stops at a
-  position's first failing check and after `D` kept positions. It charges every level `M`, a
+* **What the closed form overcounts.** `extractCostBound_le` charges all `k + 1` fold checks
+  and the evaluation of `q` for each of the `2 ^ (n - s 0)` representatives. Each representative
+  needs checks only up to its first failure. The scan stops after `D` successes. The bound
+  charges every level `M`, a
   common upper bound on the fiber sizes, and it uses the factor `8` of
   `nodalInterpolationProfileBound_le_eight_mul_sq` for all five field coordinates. Its term
   `8 * D ^ 2` budgets the final interpolation through the cap `D` on the number of kept
@@ -218,6 +220,40 @@ theorem profileArithmetic_takeFilterFromProgram_le {N : ℕ} (p : Fin N → Bool
             profileArithmetic_pure, add_zero]
           exact (Nat.add_le_add (hC _ kind) (ih (m + 1) (i + 1) kind)).trans_eq (Nat.add_comm _ _)
       · simp [takeFilterFromProgram, h]
+
+/-- Restricting the check to an initial segment can only reduce its charges.
+This accounts for early termination in both scans. -/
+theorem profileArithmetic_takeFilterFromProgram_mono {N W : ℕ} (hw : W ≤ N)
+    (p : Fin N → Bool)
+    (check : (z : Fin N) → OracleComp (ArithmeticSpec F) {b : Bool // b = p z})
+    (m i : ℕ) {r R : ℕ} (hr : r ≤ R) :
+    (profileArithmetic (takeFilterFromProgram (p ∘ Fin.castLE hw)
+      (fun j => check (Fin.castLE hw j)) m i r)).2 ≤
+    (profileArithmetic (takeFilterFromProgram p check m i R)).2 := by
+  induction r generalizing m i R with
+  | zero =>
+    intro kind
+    cases m <;> simp [takeFilterFromProgram]
+  | succ r ih =>
+    cases R with
+    | zero => omega
+    | succ R =>
+      cases m with
+      | zero => simp [takeFilterFromProgram]
+      | succ m =>
+        have next := Nat.le_of_succ_le_succ hr
+        by_cases hi : i < W
+        · have hn := hi.trans_le hw
+          simp only [takeFilterFromProgram, hi, hn, dite_true, profileArithmetic_bind_certified,
+            Function.comp_apply, Fin.castLE_mk]
+          by_cases h : p ⟨i, hn⟩ = true <;>
+            simp only [h, Bool.false_eq_true, dite_false, dite_true,
+              profileArithmetic_bind_certified, profileArithmetic_pure, add_zero] <;>
+            exact add_le_add le_rfl (ih _ _ next)
+        · intro kind
+          rw [takeFilterFromProgram, dite_eq_right hi, profileArithmetic_pure]
+          exact Nat.zero_le _
+
 
 end Scans
 
@@ -345,13 +381,18 @@ def positionCheckProgram (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F) 
       {b : Bool // b = (List.finRange (k + 1)).all fun i => foldConsistent ω s hs w α q z i} :=
   allProgram _ (foldCheckProgram ω s hs w α q z) (List.finRange (k + 1))
 
-/-- **The scan as a program.** It tests the positions in index order with `positionCheckProgram`
-and stops once it has kept `2 ^ (∑ j, s j) * d` of them, as `takeFilterFin` does. It returns
-`selectedPositions ω s hs d w α q`. -/
+/-- The scan tests one representative of each first fold fiber, stopping early if
+enough pass. It recovers the original positions in index order from those offsets. -/
 def scanProgram (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F) (q : CPolynomial F) :
     OracleComp (ArithmeticSpec F)
-      {zs : List (Fin (2 ^ n)) // zs = selectedPositions ω s hs d w α q} :=
-  takeFilterFromProgram _ (positionCheckProgram ω s hs w α q) (2 ^ (∑ j, (s j : ℕ)) * d) 0 (2 ^ n)
+      {zs : List (Fin (2 ^ n)) // zs = selectedPositions ω s hs d w α q} := do
+  let m := 2 ^ (∑ j, (s j : ℕ)) * d.val
+  let offsets ← takeFilterFromProgram _
+    (fun u => positionCheckProgram ω s hs w α q (representative s 0 u))
+    m 0 (2 ^ (n - foldingPrefix s (Fin.succ 0)))
+  pure ⟨liftPositions s hs m offsets.val, by
+    rw [offsets.property]
+    exact liftPositions_eq ω s hs d w α q⟩
 
 /-- The scan returns `selectedPositions ω s hs d w α q`. -/
 theorem profileArithmetic_scanProgram_fst (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F)
@@ -359,22 +400,38 @@ theorem profileArithmetic_scanProgram_fst (w : Fin (k + 1) → F → F) (α : Fi
     (profileArithmetic (scanProgram ω s hs d w α q)).1.val = selectedPositions ω s hs d w α q :=
   profileArithmetic_certified_val _
 
-variable (n) in
-/-- **The budget of the scan**, for a final polynomial of at most `e` coefficients: `2 ^ n`
-positions, each charged the fold checks at all `k + 1` levels. -/
-def scanBound (e : ℕ) : ArithmeticCost :=
-  2 ^ n • ∑ i, foldCheckBound s e i
+/-- On the same words, challenges and polynomial, every arithmetic coordinate is bounded
+by the charge of checking the positions individually up to the same cap. -/
+theorem profileArithmetic_scanProgram_le_individual (w : Fin (k + 1) → F → F)
+    (α : Fin (k + 1) → F) (q : CPolynomial F) :
+    (profileArithmetic (scanProgram ω s hs d w α q)).2 ≤
+      (profileArithmetic (takeFilterFromProgram _ (positionCheckProgram ω s hs w α q)
+        (2 ^ (∑ j, (s j : ℕ)) * d.val) 0 (2 ^ n))).2 := by
+  have hw : 2 ^ (n - foldingPrefix s (Fin.succ 0)) ≤ 2 ^ n :=
+    Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)
+  simp only [scanProgram, profileArithmetic_bind_certified, profileArithmetic_pure, add_zero]
+  exact profileArithmetic_takeFilterFromProgram_mono hw _ (positionCheckProgram ω s hs w α q) _ _ hw
 
-/-- **The cost of the scan.** For a final polynomial `q` of at most `e` coefficients, the scan
-costs at most `scanBound n s e`: it tests at most `2 ^ n` positions, with at most `k + 1` fold
-checks at each. -/
+
+variable (n) in
+/-- Charge all levels at one position per first fold fiber. The final polynomial has
+at most `e` coefficients. -/
+def scanBound (e : ℕ) : ArithmeticCost :=
+  2 ^ (n - (s 0 : ℕ)) • ∑ i, foldCheckBound s e i
+
+/-- The scan tests at most `2 ^ (n - s 0)` representatives. The remaining positions
+need only index arithmetic and list operations, outside the arithmetic profile. -/
 theorem profileArithmetic_scanProgram_le (w : Fin (k + 1) → F → F) (α : Fin (k + 1) → F)
     (q : CPolynomial F) {e : ℕ} (hq : q.val.size ≤ e) :
     (profileArithmetic (scanProgram ω s hs d w α q)).2 ≤ scanBound n s e := by
-  refine profileArithmetic_takeFilterFromProgram_le _ _ _ (fun z => ?_) _ _ _
+  have size : foldingPrefix s (Fin.succ 0) = (s 0 : ℕ) := by
+    rw [foldingPrefix_succ, Fin.castSucc_zero, foldingPrefix_zero, zero_add]
+  simp only [scanProgram, profileArithmetic_bind_certified, profileArithmetic_pure, add_zero,
+    scanBound, ← size]
+  refine profileArithmetic_takeFilterFromProgram_le _ _ _ (fun u => ?_) _ _ _
   rw [Fin.sum_univ_def]
   exact profileArithmetic_allProgram_le _ _ _
-    (fun i => profileArithmetic_foldCheckProgram_le ω s hs w α q z i hq) _
+    (fun i => profileArithmetic_foldCheckProgram_le ω s hs w α q (representative s 0 u) i hq) _
 
 /-! ### The extractor -/
 
@@ -443,10 +500,10 @@ private theorem sum_last_level (k a : ℕ) :
 /-- **The closed form of the extractor's field operations.** Let `M` be a common upper bound on
 the fiber sizes `2 ^ s j`, for example `M = 2 ^ (max_j s j)`, and let the final polynomial have at
 most `e` coefficients. Then the budget `extractCostBound n s d e` allows at most
-`2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2` additions, and as many subtractions,
-multiplications, inversions and equality tests, where `D = 2 ^ (∑ j, s j) * d`.
+`2 ^ (n - s 0) * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * D ^ 2` additions, and as many
+subtractions, multiplications, inversions and equality tests, where `D = 2 ^ (∑ j, s j) * d`.
 
-The bound charges every one of the `2 ^ n` positions all `k + 1` fold checks and the evaluation of
+The bound charges every representative all `k + 1` fold checks and the evaluation of
 the final polynomial, while the scan stops at a position's first failing check and after `D` kept
 positions. It charges every level the common bound `M`. Each fold check is charged `8 * M ^ 2` for
 the interpolation, `M` for the evaluation of the interpolant and one equality test. The term
@@ -457,7 +514,8 @@ all five coordinates. -/
 theorem extractCostBound_le (e M : ℕ) (hM : ∀ j, 2 ^ (s j : ℕ) ≤ M) {kind : ArithmeticCostKind}
     (hkind : kind ∈ [.add, .sub, .mul, .inv, .eq]) :
     extractCostBound n s d e kind ≤
-      2 ^ n * ((k + 1) * (8 * M ^ 2 + M + 1) + e) + 8 * (2 ^ (∑ j, (s j : ℕ)) * d) ^ 2 := by
+      2 ^ (n - (s 0 : ℕ)) * ((k + 1) * (8 * M ^ 2 + M + 1) + e) +
+        8 * (2 ^ (∑ j, (s j : ℕ)) * d) ^ 2 := by
   have hcheck : ∀ i, foldCheckBound s e i kind ≤
       (8 * M ^ 2 + M + 1) + if (i : ℕ) < k then 0 else e := by
     intro i
