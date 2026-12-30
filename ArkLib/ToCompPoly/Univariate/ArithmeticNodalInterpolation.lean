@@ -248,6 +248,13 @@ def linearPassProfile (n : ℕ) : ArithmeticCostKind → ℕ
   | .metadata => n + 1
   | _ => 0
 
+/-- A linear pass makes three data requests per coefficient and one more tick than there
+are coefficients. -/
+theorem sum_linearPassProfile (n : ℕ) : ∑ i, linearPassProfile n i = 4 * n + 1 := by
+  rw [ArithmeticCost.sum_eq]
+  simp only [linearPassProfile]
+  omega
+
 /-- `linearPassProfile` is monotone in the number of coefficients. -/
 theorem linearPassProfile_mono {m n : ℕ} (h : m ≤ n) : linearPassProfile m ≤ linearPassProfile n :=
   fun kind => by cases kind <;> simp [linearPassProfile, h]

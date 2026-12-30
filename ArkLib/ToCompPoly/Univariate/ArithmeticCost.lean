@@ -18,6 +18,15 @@ bound coefficient requests independently of their values.
 namespace CompPoly
 
 open OracleComp OracleSpec
+
+/-- Sum the counts of all nine arithmetic instructions. -/
+theorem ArithmeticCost.sum_eq (c : ArithmeticCost) :
+    ∑ i, c i = c .add + c .sub + c .mul + c .inv + c .eq + c .coefficientRead +
+      c .nodeRead + c .valueRead + c .metadata := by
+  rw [show (Finset.univ : Finset ArithmeticCostKind) =
+    {.add, .sub, .mul, .inv, .eq, .coefficientRead, .nodeRead, .valueRead, .metadata} from rfl]
+  simp [add_assoc]
+
 variable {F A B : Type} [Zero F] [Add F] [Sub F] [Mul F] [Inv F] [DecidableEq F]
 
 /-- Mapping a result preserves its program profile. -/
