@@ -7,6 +7,7 @@ import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
 import ArkLib.ToCompPoly.Univariate.ArithmeticPolynomial
 import ArkLib.ToCompPoly.Univariate.ArithmeticEvaluation
+import ArkLib.ToCompPoly.Univariate.HornerMachine
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -14,6 +15,7 @@ import Mathlib.Algebra.Field.ZMod
 
 Small immutable histories exercise the named measured extractor and its exact instruction counts.
 Arithmetic corner cases protect the pinned raw-array interpolation semantics.
+The Horner controller runs above, below and at its exact fuel threshold.
 -/
 
 namespace FriExtractorRuntime
@@ -281,8 +283,28 @@ def extractorChecks : IO Unit := do
     single.2 (.inr .domainRead) == 1 && single.2 (.inl .inv) == 0 &&
     single.2 (.inl .mul) == 0
 
+private def runHorner (p : Array (ZMod 5)) (k : ℕ) (value : Option (ZMod 5)) : IO Unit := do
+  let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  let (answer, charges) := Arithmetic.Horner.execute p 2 k
+  let visits := charges .coefficientRead + charges .mul + charges .add + charges .metadata
+  unless answer == value && visits == min k (4 * p.size + 1) do
+    throw <| IO.userError s!"Horner failed on {p.size} coefficients with {k} requests"
+
+/-- Exercise the actual machine at, above and below the exact fuel threshold. -/
+def hornerChecks : IO Unit := do
+  runHorner #[] 0 none
+  runHorner #[] 1 (some 0)
+  runHorner #[1, 2, 3] 4 none
+  runHorner #[1, 2, 3] 12 none
+  runHorner #[1, 2, 3] 13 (some 2)
+  runHorner #[1, 2, 3] 14 (some 2)
+  runHorner #[1, 2, 3, 0] 16 none
+  runHorner #[1, 2, 3, 0] 17 (some 2)
+  IO.println "Horner machine passed controller and fuel checks"
+
 end FriExtractorRuntime
 
 def main : IO Unit := do
   FriExtractorRuntime.arithmeticChecks
+  FriExtractorRuntime.hornerChecks
   FriExtractorRuntime.extractorChecks
