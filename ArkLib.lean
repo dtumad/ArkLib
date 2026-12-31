@@ -1306,6 +1306,7 @@ public import ArkLib.ProofSystem.Fri.Spec.SingleRound
 public import ArkLib.ProofSystem.Fri.Spec.Soundness
 public import ArkLib.ProofSystem.Fri.Spec.Transcript
 public import ArkLib.ProofSystem.Fri.Spec.VerifierExecution
+public import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 public import ArkLib.ProofSystem.Plonk.Accumulator.Basic
 public import ArkLib.ProofSystem.Plonk.Accumulator.Computable
 public import ArkLib.ProofSystem.Plonk.Accumulator.Residual

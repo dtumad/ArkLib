@@ -7,11 +7,10 @@ Authors: Quang Dao
 import ArkLib.Data.CodingTheory.ProximityGap.BCIKS20.EpsCa
 import ArkLib.Interactive.Choreo.Projection
 import ArkLib.ProofSystem.Fri.ExtractionCost
-import ArkLib.ProofSystem.Fri.ExtractionHistory
-import ArkLib.ProofSystem.Fri.ExtractionReads
 import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
+import ArkLib.ProofSystem.Fri.UniformKnowledgeSoundness
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -62,6 +61,8 @@ eight-point coset `3 * ⟨2⟩`, with two binary folds, final degree bound `1`, 
 
 The reader test uses a coefficient cap of two to check zero padding. It also checks the
 two word domains, both fold challenges and the charge on each side of the guard.
+The fixed program uses VCVio's writer to count these reads and the arithmetic. With a
+total decoder on the eight-query fixture, the error is below `7 / 10`.
 
 Parts of this file were produced with Codex.
 -/
@@ -169,6 +170,13 @@ info: 'Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le
+
+/--
+info: 'Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources' depends on axioms:
+[propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources
 
 namespace Fri.KnowledgeTest
 
@@ -453,6 +461,33 @@ private def straightLine (v : ZMod 17 → ZMod 17)
   let P := straightLine (word₀ 0) (friTranscript (finalWords 1) CPolynomial.X ![0, 5])
   (P.run () == some 0, costKinds.all fun kind => runCharge P () kind = 0)
 
+/-! ### One program across the statement and transcript -/
+
+/-- The result and path charges of the fixed program with two queries. -/
+private def fixedRun (v : ZMod 17 → ZMod 17) (q : CPolynomial (ZMod 17)) :
+    Option (CPolynomial (ZMod 17)) × Extraction.Cost :=
+  let A := Extraction.interface domain schedule scheduleFits 1 (l := 2) Unit
+  let code := Extraction.program domain schedule scheduleFits 1
+  let x := Extractor.OracleInput.mk (protocol := friProtocolSpec (ZMod 17) 3 1 2)
+    (DecodedWit := Unit) (friInput v) (friTranscript (finalWords 1) q ![0, 5]) ()
+  A.runWithCost code x
+
+-- Copy 8 initial cells and 4 folded cells, even on the noisy word. The arithmetic charges
+-- must still coincide with those of the original extractor on the uncopied inputs.
+/-- info: [(true, [1, 1, 2, 12], true), (true, [1, 1, 2, 12], true)] -/
+#guard_msgs in
+#eval [finalWords, changedAt [1]].map fun w =>
+  let (p, cost) := fixedRun (w 0) finalStmt.2
+  (p == some p₀, readCounts cost, costKinds.all fun j => cost (.inr j) = (extractRun w).2 j)
+
+-- Reject an oversized final polynomial after a single guard read. Charging zero here would
+-- let a free choice of program inspect the transcript.
+/-- info: (true, [1, 0, 0, 0], true) -/
+#guard_msgs in
+#eval
+  let (p, cost) := fixedRun (word₀ 0) CPolynomial.X
+  (p == some 0, readCounts cost, costKinds.all fun j => cost (.inr j) = 0)
+
 /-! ### Knowledge soundness on the fixture -/
 
 /-- Uniform challenges in `ZMod 17 = Fin 17`. -/
@@ -571,6 +606,18 @@ private theorem foldingError_one_le :
     (by convert one_eighth_le_udr using 3; norm_num)
   simpa using h
 
+private theorem error_lt :
+    (∑ j, (foldingError (ω := domain) schedule 1 (1 / 8) j : ℝ≥0∞) +
+      ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 8) < 7 / 10 := by
+  rw [Fin.sum_univ_two]
+  refine (add_le_add (add_le_add foldingError_zero_le foldingError_one_le) le_rfl).trans_lt ?_
+  rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_coe_nnreal,
+    ← ENNReal.ofReal_coe_nnreal (p := 2 / 17), ← ENNReal.ofReal_add (by positivity)
+      (by positivity), ← ENNReal.ofReal_add (by positivity) (by norm_num),
+    ENNReal.ofReal_lt_iff_lt_toReal (by positivity)
+      (ENNReal.div_lt_top (by simp) (by simp)).ne]
+  norm_num
+
 /-- The query error at `θ = 1 / 8`, `δ = 5 / 16` and `l = 8` is `(7 / 8) ^ 8 < 0.344`. -/
 example : ENNReal.ofReal (1 - min (1 / 8 : ℝ) (5 / 16)) ^ 8 = ENNReal.ofReal ((7 / 8) ^ 8) ∧
     ((7 : ℝ) / 8) ^ 8 < 0.344 := by
@@ -644,16 +691,48 @@ open PFunctor FreeM in
 `friRbrError` along every path of `fri` sum to at most `4 / 17 + 2 / 17 + (7 / 8) ^ 8 < 0.7`. -/
 example (path : Path (friProtocolSpec (ZMod 17) 3 1 8)) :
     ∑ c ∈ challengeNodesOn oracleRoles (friProtocolSpec (ZMod 17) 3 1 8) path,
-      friRbrError domain schedule 1 8 (1 / 8) (5 / 16) c < 7 / 10 := by
-  refine (sum_challengeNodesOn_friRbrError_le domain schedule 1 8 (1 / 8) (5 / 16) path).trans_lt
-    ?_
-  rw [Fin.sum_univ_two]
-  refine (add_le_add (add_le_add foldingError_zero_le foldingError_one_le) le_rfl).trans_lt ?_
-  rw [← ENNReal.ofReal_pow (by norm_num), ← ENNReal.ofReal_coe_nnreal,
-    ← ENNReal.ofReal_coe_nnreal (p := 2 / 17), ← ENNReal.ofReal_add (by positivity)
-      (by positivity), ← ENNReal.ofReal_add (by positivity) (by norm_num),
-    ENNReal.ofReal_lt_iff_lt_toReal (by positivity)
-      (ENNReal.div_lt_top (by simp) (by simp)).ne]
-  norm_num
+      friRbrError domain schedule 1 8 (1 / 8) (5 / 16) c < 7 / 10 :=
+  (sum_challengeNodesOn_friRbrError_le domain schedule 1 8 (1 / 8) (5 / 16) path).trans_lt
+    error_lt
+
+private abbrev Claim :=
+  OracleVerifier.Output (FinalStatement (ZMod 17) 1) (historySlot (ZMod 17) 1).bundle
+
+/-- Read the prover's claim and give the extractor a witness on every accepting run. -/
+private def unitDecoder : Extractor.OutputDecoder (roles := oracleRoles)
+    (protocol := friProtocolSpec (ZMod 17) 3 1 8) (ProverOut := fun _ => Claim)
+    Claim Unit where
+  claim _ out := some out
+  witness _ _ _ := some ()
+
+example (obs : Outcome oracleRoles (friProtocolSpec (ZMod 17) 3 1 8) (fun _ => Claim) Claim) :
+    unitDecoder.judgement.valid Set.univ obs ↔ ∃ t, obs.2.2 = some t :=
+  (Extractor.OutputDecoder.unit_judgement_valid_univ_iff obs).trans Option.isSome_iff_exists
+
+/-- The fixed program pays for reads and arithmetic. With this decoder every acceptance
+requires extraction, and the closed-form failure bound is below `7 / 10`. -/
+private theorem uniform_error_lt : ∃ ε < (7 / 10 : ℝ≥0∞),
+    OracleVerifier.nonAdaptiveKnowledgeSoundnessWithUniformResources
+      (Choreo.oracleVerifier (fri domain schedule scheduleFits 1 8))
+      (proximityRelation domain schedule 1 (5 / 16)) Set.univ unitDecoder
+      (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)) ε
+      (Extraction.interface domain schedule scheduleFits 1 (l := 8) Unit)
+      (Extraction.program domain schedule scheduleFits 1)
+      (Extraction.budget 3 schedule 1) :=
+  ⟨_, error_lt, fri_nonAdaptiveKnowledgeSoundnessWithUniformResources domain schedule
+    scheduleFits 1 8 (1 / 8) (5 / 16) Set.univ unitDecoder⟩
+
+/-- The statement-indexed contract uses the same fixed program, error and budget. -/
+example : ∃ ε < (7 / 10 : ℝ≥0∞),
+    OracleVerifier.nonAdaptiveKnowledgeSoundnessWithResources
+      (Choreo.oracleVerifier (fri domain schedule scheduleFits 1 8))
+      (proximityRelation domain schedule 1 (5 / 16)) Set.univ unitDecoder
+      (friStraightLineExtractor domain schedule scheduleFits 1 8 (1 / 8) (5 / 16)) ε
+      ((Extraction.interface domain schedule scheduleFits 1 (l := 8) Unit).oracleProgram
+        (Extraction.program domain schedule scheduleFits 1))
+      (fun _ _ => Extraction.budget 3 schedule 1) := by
+  obtain ⟨ε, small, h⟩ := uniform_error_lt
+  exact ⟨ε, small,
+    OracleVerifier.nonAdaptiveKnowledgeSoundnessWithUniformResources.toMeasured h⟩
 
 end Fri.KnowledgeTest

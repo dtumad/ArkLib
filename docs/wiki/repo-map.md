@@ -331,6 +331,8 @@ home_page/            site assets and assembled website root
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
   For native FRI, `ExtractionHistory.lean` identifies the fold history the extractor uses.
   `ExtractionReads.lean` charges each request for the guard bit or a field element.
+  `UniformKnowledgeSoundness.lean` fixes the extractor program across statements,
+  transcripts and decoded witnesses and bounds its read and arithmetic counts.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable
   oracle reduction; `VerifierExecution.lean` identifies its exact acceptance event and
   `InputRelation.lean` owns the input word and strict proximity language and connects them

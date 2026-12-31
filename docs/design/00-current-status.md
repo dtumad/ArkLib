@@ -47,6 +47,8 @@ knowledge state function (`Fri.friMeasuredKnowledgeStateFunction`), whose compos
 extraction program fits the budget `extractCostBound n s d d`, and the verifier of `fri` is
 straight-line knowledge sound with that extractor and budget
 (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`).
+`Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources` charges the input reads as well.
+One extractor program handles every statement and transcript at fixed FRI parameters.
 The round-by-round theorems imply non-adaptive knowledge soundness. A test applies
 `Choreo.nonAdaptiveKnowledgeSoundness_of_rbrKnowledgeSoundness` to two rounds of Sum-check.
 `Spartan.spartan_nonAdaptiveKnowledgeSoundness` applies
@@ -224,9 +226,12 @@ programs compute its extraction, and along every transcript they cost at most
 `extractCostBound n s d d` for each kind of instruction. The verifier of `fri` is straight-line
 knowledge sound with this extractor and budget, and with the path sums of `Fri.friRbrError` as
 its error (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources`). The error is at most the error of
-`Fri.fri_nonAdaptiveSoundness` (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le`). A state-restoration
-knowledge theorem for `fri` with this extractor and budget is intended, not existing. Choreo
-provides a measured state-restoration theorem for a named extractor
+`Fri.fri_nonAdaptiveSoundness` (`Fri.fri_nonAdaptiveKnowledgeSoundnessWithResources_le`).
+`Fri.fri_nonAdaptiveKnowledgeSoundnessWithUniformResources` gives the same error bound
+with one program across all inputs. In addition to the arithmetic budget, it charges
+a guard, final coefficients, challenges and fewer than twice the initial domain size
+in word reads ([D17, section 8.9](interaction-rebuild/D17-fri.md#89-one-program-for-all-inputs)).
+Choreo provides a measured state-restoration theorem for a named extractor
 (`Choreo.toPlain_srKnowledgeSoundnessWithResources`). WHIR applies it. FRI still needs to
 establish its hypotheses for `Fri.friMeasuredKnowledgeStateFunction`.
 

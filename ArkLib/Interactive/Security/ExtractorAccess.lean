@@ -52,6 +52,13 @@ namespace Access
 
 variable {Input Kind α β : Type} (A : Access Input Kind)
 
+/-- Adapt the input seen by the handler while keeping the operations and their prices. -/
+def contramap {X : Type} (f : X → Input) : Access X Kind where
+  ops := A.ops
+  answer := A.answer ∘ f
+  cost := A.cost
+  zero_eq op h x y := A.zero_eq op h (f x) (f y)
+
 /-- Supply the input to the handler and execute the fixed program. -/
 def run (code : FreeM A.ops α) (x : Input) : α :=
   (code.liftM fun op => (pure (A.answer x op) : Id _)).run
