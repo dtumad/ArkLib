@@ -851,6 +851,26 @@ instruction set, with costs in `CompPoly.ArithmeticCost`.
   instruction. The program of the straight-line extractor gives the same results, and
   `fri_nonAdaptiveKnowledgeSoundnessWithResources_le` instantiates on the fixture.
 
+### 8.8 Reading the fold history
+
+[`friStraightLineExtractor_run`](../../../ArkLib/ProofSystem/Fri/ExtractionHistory.lean)
+identifies the extractor of section 8.7 with guarded interpolation on the fold history.
+This holds even on rejected transcripts. Neither the query positions nor the decoded
+witness affect the resulting polynomial.
+
+[`Extraction.readInput`](../../../ArkLib/ProofSystem/Fri/ExtractionReads.lean) asks
+whether the final polynomial has at most `d` coefficients. A failed guard ends the
+reads. Otherwise it reads the first `d` coefficients with zero padding, the `k + 1`
+fold challenges and each committed word on its own subdomain, including the initial word.
+`Extraction.charge_readInput` proves the exact counts on every path, even for replies
+that could not have come from one history. Each word contributes the size of its
+subdomain, so the total is less than `2 * 2 ^ n` (`Extraction.wordReads_lt`).
+
+The local copies can differ from the original words outside these subdomains.
+`Extraction.extract_readInput` shows that using them preserves both the extracted
+polynomial and the arithmetic charges. The read counts exclude computing the replies,
+reconstructing the polynomial and looking up values in the local copies.
+
 ## 9. Batched FRI
 
 Batched FRI tests `m + 1` words at once. The verifier sends a uniform seed `x : S`, and FRI runs

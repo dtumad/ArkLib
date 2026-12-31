@@ -329,6 +329,8 @@ home_page/            site assets and assembled website root
 
 - `ProofSystem/Fri/FoldingSoundness.lean` and `QuerySoundness.lean` contain the algebraic
   soundness arguments; `ErrorBounds.lean` instantiates existing numerical MCA bounds.
+  For native FRI, `ExtractionHistory.lean` identifies the fold history the extractor uses.
+  `ExtractionReads.lean` charges each request for the guard bit or a field element.
   `Fri/Spec/Soundness.lean` proves ordinary and round-by-round soundness of the executable
   oracle reduction; `VerifierExecution.lean` identifies its exact acceptance event and
   `InputRelation.lean` owns the input word and strict proximity language and connects them

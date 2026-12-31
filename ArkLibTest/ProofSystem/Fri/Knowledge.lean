@@ -7,6 +7,8 @@ Authors: Quang Dao
 import ArkLib.Data.CodingTheory.ProximityGap.BCIKS20.EpsCa
 import ArkLib.Interactive.Choreo.Projection
 import ArkLib.ProofSystem.Fri.ExtractionCost
+import ArkLib.ProofSystem.Fri.ExtractionHistory
+import ArkLib.ProofSystem.Fri.ExtractionReads
 import ArkLib.ProofSystem.Fri.Knowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledge
 import ArkLib.ProofSystem.Fri.MeasuredKnowledgeSoundness
@@ -57,6 +59,11 @@ eight-point coset `3 * ⟨2⟩`, with two binary folds, final degree bound `1`, 
    fixture at the parameters of item 7, with the closed-form error. Its `mapCost` bounds the sum of
    the prices over all nine kinds, and every arithmetic instruction has total price one. The new
    statements depend only on the standard axioms.
+
+The reader test uses a coefficient cap of two to check zero padding. It also checks the
+two word domains, both fold challenges and the charge on each side of the guard.
+
+Parts of this file were produced with Codex.
 -/
 
 /--
@@ -346,6 +353,22 @@ private def friTranscript (g : ZMod 17 → ZMod 17) (q : CPolynomial (ZMod 17))
 private def friInput (v : ZMod 17 → ZMod 17) :
     (Fin 0 → ZMod 17) × (historySlot (ZMod 17) 0).bundle.Data :=
   (Fin.elim0, fun _ => v)
+
+private def readCounts (cost : Extraction.Cost) : List ℕ :=
+  [.guard, .coefficient, .challenge, .word].map fun kind => cost (.inl kind)
+
+-- The copy of the second word agrees at 9. At 0, outside its subdomain, the lookup
+-- returns zero where the original word returns one. An oversized polynomial stops the reads.
+/-- info: [(some ([5, 7], true, [3, 10, 0]), [1, 2, 2, 12]), (none, [1, 0, 0, 0])] -/
+#guard_msgs (whitespace := lax) in
+#eval [(1 : CPolynomial (ZMod 17)), CPolynomial.X ^ 2].map fun q ↦
+  let y := extractionHistory schedule (friInput id) (friTranscript (· + 1) q ![0, 1])
+  let (v, c) := (Extraction.historyAccess domain schedule 2).runWithCost
+    (Extraction.readInput domain schedule 2) y
+  let snapshot := v.map fun (z : ExtractorInput (ZMod 17) 1 2) ↦
+    let (w, α, p) := z.val
+    ([α 0, α 1], p == q, [w 0 3, w 1 9, w 1 0])
+  (snapshot, readCounts c)
 
 /-- On the input word `v` and the transcript `tr`: whether the composed extraction program
 returns the extraction of `friKnowledgeStateFunction`, its result, and whether its charge fits its
